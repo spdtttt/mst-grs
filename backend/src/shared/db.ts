@@ -9,7 +9,6 @@ export const pool = new Pool({
 });
 
 // connection ที่ว่างอยู่ใน pool เกิดหลุด (เช่น database restart) จะมาที่นี่
-// ถ้าไม่ดักไว้ โปรแกรมทั้งตัวจะล่ม
 pool.on('error', (err) => {
   console.error('[db] idle client error:', err.message);
 });
