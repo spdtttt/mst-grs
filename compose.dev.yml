@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: mst-dev-postgres
+    environment:
+      POSTGRES_DB: mst_grs
+      POSTGRES_USER: grs_admin
+      POSTGRES_PASSWORD: devpass
+      TZ: Asia/Bangkok
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - devdata:/var/lib/postgresql/data
+
+volumes:
+  devdata:
