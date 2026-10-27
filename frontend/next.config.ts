@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "scontent.fbkk22-2.fna.fbcdn.net" },
+      { protocol: "https", hostname: "scontent.fbkk22-7.fna.fbcdn.net" }
+    ]
+  }
 };
 
 export default nextConfig;

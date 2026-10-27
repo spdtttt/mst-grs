@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+@import '@fontsource/sarabun';
+@import '@fontsource-variable/noto-sans-thai';
+
+@theme {
+    --font-noto: "Noto Sans Thai Variable", Tahoma, sans-serif;
+    --font-sarabun: "Sarabun", Tahoma, sans-serif;
+    --color-brand: #7d1e8a;
+}
