@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FaArrowRightToBracket } from "react-icons/fa6";
+import { IoEye, IoEyeOff } from "react-icons/io5";
 
 type steps = "selectRoles" | "fill";
 const STEPS: steps[] = ["selectRoles", "fill"];
@@ -237,7 +238,10 @@ export default function Login({
               <div className="mt-15 sm:mt-30 flex justify-center">
                 <button
                   type="button"
-                  onClick={() => setStep("fill")}
+                  onClick={() => {
+                    setError(null);
+                    setStep("fill");
+                  }}
                   className="flex items-center group gap-4 bg-brand px-8 cursor-pointer py-3 text-xl text-white transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 >
                   ดำเนินการต่อ
@@ -266,6 +270,7 @@ export default function Login({
                 type="button"
                 onClick={() => {
                   setVisible(false);
+                  setError(null);
                   setStep("selectRoles");
                 }}
                 className="-ml-2 flex w-fit cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
@@ -315,9 +320,6 @@ export default function Login({
                   onSubmit={handleSubmit}
                   className="mt-10 flex flex-1 flex-col space-y-5"
                 >
-                  <input type="hidden" name="role" value={role} />
-                  <input type="hidden" name="next" value={next} />
-
                   <div>
                     <label
                       htmlFor="identifier"
@@ -360,23 +362,21 @@ export default function Login({
                       />
                       <button
                         type="button"
+                        aria-label={visible ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                        aria-pressed={visible}
                         onClick={() => setVisible(!visible)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-700"
-                        aria-label={visible ? "Hide password" : "Show password"}
+                        className="absolute right-3 cursor-pointer top-1/2 -translate-y-1/2 rounded p-1 text-secondary focus-visible:ring-2 focus-visible:ring-brand"
                       >
-                        <svg
-                          className="h-5 w-5"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path d="M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11.5a4.5 4.5 0 110-9 4.5 4.5 0 010 9zm0-7a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" />
-                        </svg>
+                        {visible ? <IoEye size={20} /> : <IoEyeOff size={20} />}
                       </button>
                     </div>
                   </div>
 
-                  { role === "teacher" && (
-                    <Link href="/register" className="text-brand text-md font-semibold cursor-pointer hover:underline">
+                  {role === "teacher" && (
+                    <Link
+                      href="/register"
+                      className="text-brand text-md font-semibold cursor-pointer hover:underline"
+                    >
                       สร้างบัญชีสำหรับคุณครู
                     </Link>
                   )}
