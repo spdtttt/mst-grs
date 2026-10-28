@@ -1,0 +1,23 @@
+"use client";
+import { useState } from "react";
+
+export default function LogoutButton() {
+  const [pending, setPending] = useState(false);
+
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={async () => {
+        setPending(true);
+        await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+        // โหลดหน้าใหม่ทั้งหมด: router.replace จะคืน state ของหน้าที่เคยเปิด
+        // ทำให้ฟอร์ม login ยังมีเลขบัตรของคนก่อน และหน้า dashboard ของเขายังค้างอยู่ใน memory
+        window.location.replace("/login");
+      }}
+      className="cursor-pointer border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-wait disabled:opacity-70"
+    >
+      ออกจากระบบ
+    </button>
+  );
+}

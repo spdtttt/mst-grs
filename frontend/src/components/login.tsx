@@ -1,8 +1,9 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import { type Role } from "../lib/domain";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FaArrowRightToBracket } from "react-icons/fa6";
 
 type steps = "selectRoles" | "fill";
@@ -125,7 +126,46 @@ export default function Login({
   const [role, setRole] = useState<Role>(initialRole);
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState<steps>("selectRoles");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const router = useRouter();
   const fields = CREDENTIALS[role];
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPending(true);
+    setError(null);
+    const formEl = e.currentTarget;
+    const form = new FormData(formEl);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          role,
+          identifier: form.get("identifier"),
+          password: form.get("password"),
+        }),
+      });
+      if (res.ok) {
+        // ล้างฟอร์ม: Next เก็บหน้านี้ไว้ใน memory หลังเปลี่ยนหน้า ไม่ควรมีเลขบัตรหรือรหัสผ่านค้าง
+        // ปุ่มยัง disabled ไว้ระหว่างเปลี่ยนหน้า
+        formEl.reset();
+        setVisible(false);
+        router.replace(next);
+        return;
+      }
+      const body = await res.json().catch(() => null);
+      setError(
+        res.status === 400
+          ? "กรุณากรอกข้อมูลให้ครบถ้วน"
+          : (body?.error ?? "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่"),
+      );
+    } catch {
+      setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่");
+    }
+    setPending(false);
+  }
 
   const dots = (
     <div className="mt-8 flex justify-center gap-2" aria-hidden="true">
@@ -271,7 +311,10 @@ export default function Login({
                           : "ผู้บริหาร"}
                 </h1>
 
-                <form className="mt-10 flex flex-1 flex-col space-y-5">
+                <form
+                  onSubmit={handleSubmit}
+                  className="mt-10 flex flex-1 flex-col space-y-5"
+                >
                   <input type="hidden" name="role" value={role} />
                   <input type="hidden" name="next" value={next} />
 
@@ -338,11 +381,18 @@ export default function Login({
                     </Link>
                   )}
 
+                  {error && (
+                    <p role="alert" className="ml-3 text-sm text-red-600">
+                      {error}
+                    </p>
+                  )}
+
                   <button
                     type="submit"
-                    className="mt-auto w-full bg-brand py-3 font-medium text-white transition hover:bg-brand/90 cursor-pointer"
+                    disabled={pending}
+                    className="mt-auto w-full bg-brand py-3 font-medium text-white transition hover:bg-brand/90 cursor-pointer disabled:cursor-wait disabled:opacity-70"
                   >
-                    เข้าสู่ระบบ
+                    {pending ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
                   </button>
                 </form>
               </div>
