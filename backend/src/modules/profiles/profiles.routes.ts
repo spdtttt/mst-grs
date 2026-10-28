@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { isValidCitizenId, normalizeCitizenId } from '../../shared/citizenId.js';
+import { requireRole } from '../auth/auth.middleware.js';
 import * as profilesService from './profiles.service.js';
 
 const name = {
@@ -40,8 +41,7 @@ export type CreateProfileInput = z.infer<typeof createProfileSchema>;
 
 export const profilesRouter = Router();
 
-// TODO: ยังไม่มีระบบ login ใครก็เรียกได้ ต้องจำกัดให้เฉพาะ admin ก่อน deploy
-profilesRouter.post('/', async (req, res) => {
+profilesRouter.post('/', requireRole('admin'), async (req, res) => {
   const input = createProfileSchema.parse(req.body);
   const result = await profilesService.createProfile(input);
   res.status(result.created ? 201 : 200).json(result);

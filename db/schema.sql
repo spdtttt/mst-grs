@@ -53,6 +53,36 @@ CREATE TYPE public.grade_status AS ENUM (
 
 
 --
+-- Name: delete_sessions_on_role_revoke(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+-- ถอดบทบาทบุคลากรออกจาก profile_roles แล้วลบ session ของบทบาทนั้นทันที
+CREATE FUNCTION public.delete_sessions_on_role_revoke() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  DELETE FROM public.login_role_sessions WHERE user_id = OLD.profile_id AND role = OLD.role;
+  RETURN NULL;
+END;
+$$;
+
+
+--
+-- Name: delete_sessions_on_profile_role_change(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+-- นักเรียนและผู้บริหารไม่ได้อยู่ใน profile_roles: เปลี่ยน profiles.role แล้วลบ session ของบทบาทเดิม
+CREATE FUNCTION public.delete_sessions_on_profile_role_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  DELETE FROM public.login_role_sessions WHERE user_id = OLD.id AND role = OLD.role;
+  RETURN NULL;
+END;
+$$;
+
+
+--
 -- Name: grade_records; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -905,6 +935,20 @@ CREATE INDEX reset_history_student ON public.grade_reset_history USING btree (st
 --
 
 CREATE INDEX reset_history_teachers ON public.grade_reset_history USING gin (teacher_id);
+
+
+--
+-- Name: profile_roles profile_roles_revoke_sessions; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profile_roles_revoke_sessions AFTER DELETE OR UPDATE ON public.profile_roles FOR EACH ROW EXECUTE FUNCTION public.delete_sessions_on_role_revoke();
+
+
+--
+-- Name: profiles profiles_role_change_sessions; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_role_change_sessions AFTER UPDATE OF role ON public.profiles FOR EACH ROW WHEN (((old.role IS DISTINCT FROM new.role) AND (old.role = ANY (ARRAY['student'::public.app_role, 'manager'::public.app_role])))) EXECUTE FUNCTION public.delete_sessions_on_profile_role_change();
 
 
 --

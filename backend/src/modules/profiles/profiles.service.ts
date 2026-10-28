@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import pg from 'pg';
-import { encryptCitizenId, hashCitizenId } from '../../shared/citizenId.js';
+import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from '../../shared/citizenId.js';
 import { withTransaction } from '../../shared/db.js';
 import { HttpError } from '../../shared/errors.js';
-import { hashPassword } from '../../shared/password.js';
+import { hashPassword, verifyPassword } from '../../shared/password.js';
 import * as profilesRepo from './profiles.repo.js';
 import type { CreateProfileInput } from './profiles.routes.js';
 
@@ -15,6 +15,26 @@ const DUPLICATE_MESSAGES: Record<string, string> = {
 
 // ตรงกับ check constraint ของ profile_roles
 const STAFF_ROLES = new Set(['teacher', 'academic', 'admin']);
+
+export type Role = 'student' | 'teacher' | 'academic' | 'admin' | 'manager';
+
+// คืนบัญชีเมื่อข้อมูลถูกต้อง, undefined เมื่อผิด (ไม่บอกว่าผิดที่ชื่อผู้ใช้หรือรหัสผ่าน)
+export async function verifyCredentials(role: Role, identifier: string, secret: string) {
+  if (role === 'student') {
+    const row = await profilesRepo.findStudentLogin(identifier);
+    if (!row?.citizen_id_hash) return undefined;
+    const given = Buffer.from(hashCitizenId(normalizeCitizenId(secret)), 'hex');
+    if (!timingSafeEqual(given, Buffer.from(row.citizen_id_hash, 'hex'))) return undefined;
+    return { id: row.id, fullName: row.full_name };
+  }
+
+  const row = role === 'manager'
+    ? await profilesRepo.findManagerLogin(identifier)
+    : await profilesRepo.findStaffLogin(hashCitizenId(normalizeCitizenId(identifier)), role);
+  // password เป็น NULL = ยังไม่ได้ตั้งรหัสผ่าน จึงยังเข้าสู่ระบบไม่ได้
+  if (!row?.password || !(await verifyPassword(secret, row.password))) return undefined;
+  return { id: row.id, fullName: row.full_name };
+}
 
 export async function createProfile(input: CreateProfileInput) {
   const fullName = `${input.namePrefix}${input.firstName} ${input.lastName}`;

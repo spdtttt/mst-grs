@@ -38,6 +38,35 @@ export async function insertProfile(p: NewProfile, db: pg.Pool | pg.PoolClient =
   );
 }
 
+// ใช้ตอน login: นักเรียนใช้รหัสนักเรียน + เลขบัตร
+export async function findStudentLogin(studentCode: string, db: pg.Pool | pg.PoolClient = pool) {
+  const { rows } = await db.query<{ id: string; full_name: string; citizen_id_hash: string | null }>(
+    "SELECT id, full_name, citizen_id_hash FROM public.profiles WHERE role = 'student' AND student_code = $1",
+    [studentCode],
+  );
+  return rows[0];
+}
+
+// บุคลากรใช้เลขบัตร + รหัสผ่าน และต้องมีบทบาทที่เลือกใน profile_roles
+export async function findStaffLogin(citizenIdHash: string, role: string, db: pg.Pool | pg.PoolClient = pool) {
+  const { rows } = await db.query<{ id: string; full_name: string; password: string | null }>(
+    `SELECT p.id, p.full_name, p.password
+     FROM public.profiles p
+     JOIN public.profile_roles r ON r.profile_id = p.id AND r.role = $2
+     WHERE p.citizen_id_hash = $1`,
+    [citizenIdHash, role],
+  );
+  return rows[0];
+}
+
+export async function findManagerLogin(username: string, db: pg.Pool | pg.PoolClient = pool) {
+  const { rows } = await db.query<{ id: string; full_name: string; password: string | null }>(
+    "SELECT id, full_name, password FROM public.profiles WHERE role = 'manager' AND username = $1",
+    [username],
+  );
+  return rows[0];
+}
+
 // FOR UPDATE: กันสอง request เพิ่มบทบาทหรือตั้งรหัสผ่านให้บัญชีเดียวกันพร้อมกัน
 export async function findByCitizenIdHash(hash: string, db: pg.Pool | pg.PoolClient = pool) {
   const { rows } = await db.query<{ id: string; role: string; full_name: string }>(
