@@ -338,23 +338,23 @@ CREATE TABLE public.profiles (
     last_name text,
     roll_number integer,
     citizen_id_encrypted text,
+    citizen_id_hash text,
     username text,
-    account_revision integer DEFAULT 0 NOT NULL,
     student_status text DEFAULT 'active'::text NOT NULL,
     student_status_year integer,
     student_status_changed_at timestamp with time zone,
     learning_subject_group text,
-    staff_citizen_hash text,
-    auth_generation integer DEFAULT 0 NOT NULL,
+    password text,
     CONSTRAINT profile_username_format CHECK (((username IS NULL) OR ((role = 'manager'::public.app_role) AND (username ~ '^[a-z][a-z0-9_.-]{2,39}$'::text)))),
     CONSTRAINT profiles_citizen_id_encrypted_check CHECK ((citizen_id_encrypted ~ '^v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]{26}$'::text)),
+    CONSTRAINT profiles_citizen_id_hash_check CHECK ((citizen_id_hash ~ '^[a-f0-9]{64}$'::text)),
     CONSTRAINT profiles_first_name_check CHECK (((length(first_name) >= 1) AND (length(first_name) <= 80))),
     CONSTRAINT profiles_full_name_check CHECK (((length(full_name) >= 1) AND (length(full_name) <= 150))),
     CONSTRAINT profiles_last_name_check CHECK (((length(last_name) >= 1) AND (length(last_name) <= 80))),
     CONSTRAINT profiles_learning_subject_group_check CHECK ((length(learning_subject_group) <= 200)),
+    CONSTRAINT profiles_password_check CHECK ((password ~ '^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$'::text)),
     CONSTRAINT profiles_name_prefix_check CHECK (((length(name_prefix) >= 1) AND (length(name_prefix) <= 40))),
     CONSTRAINT profiles_roll_number_check CHECK (((roll_number >= 1) AND (roll_number <= 999))),
-    CONSTRAINT profiles_staff_citizen_hash_check CHECK ((staff_citizen_hash ~ '^[a-f0-9]{64}$'::text)),
     CONSTRAINT profiles_student_code_check CHECK (
 CASE
     WHEN (role = 'student'::public.app_role) THEN (student_code IS NOT NULL)
@@ -852,17 +852,17 @@ CREATE INDEX login_role_sessions_user ON public.login_role_sessions USING btree 
 
 
 --
+-- Name: profiles_citizen_id_hash; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX profiles_citizen_id_hash ON public.profiles USING btree (citizen_id_hash) WHERE (citizen_id_hash IS NOT NULL);
+
+
+--
 -- Name: profiles_manager_username; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX profiles_manager_username ON public.profiles USING btree (username) WHERE (username IS NOT NULL);
-
-
---
--- Name: profiles_staff_citizen_hash; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX profiles_staff_citizen_hash ON public.profiles USING btree (staff_citizen_hash) WHERE (staff_citizen_hash IS NOT NULL);
 
 
 --

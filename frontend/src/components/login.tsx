@@ -2,6 +2,8 @@
 import { useState, type ReactNode } from "react";
 import { type Role } from "../lib/domain";
 import Image from "next/image";
+import Link from "next/link";
+import { FaArrowRightToBracket } from "react-icons/fa6";
 
 type steps = "selectRoles" | "fill";
 const STEPS: steps[] = ["selectRoles", "fill"];
@@ -52,7 +54,6 @@ const ROLES: { value: Role; label: string; icon: ReactNode }[] = [
   },
 ];
 
-// ช่องกรอกของแต่ละบทบาท อิงตามเว็บเดิม https://mst-grs.vercel.app/
 type Field = {
   label: string;
   placeholder: string;
@@ -170,7 +171,7 @@ export default function Login({
                 {ROLES.map((r) => (
                   <label
                     key={r.value}
-                    className="relative aspect-square cursor-pointer rounded-xl border-2 border-transparent bg-white shadow-[0_2px_12px_rgba(0,0,0,0.08)] flex flex-col items-center justify-center gap-3 text-gray-400 transition-colors hover:text-gray-500 has-checked:border-brand has-checked:border-3 has-checked:bg-brand/10 has-checked:text-brand has-focus-visible:ring-2 has-focus-visible:ring-brand has-focus-visible:ring-offset-2"
+                    className="relative aspect-square cursor-pointer rounded-xl border-2 border-transparent bg-white shadow-[0_2px_12px_rgba(0,0,0,0.08)] flex flex-col items-center justify-center gap-3 text-gray-400 transition-colors hover:text-gray-500 has-checked:border-brand has-checked:border-3 has-checked:bg-[#e8deee] has-checked:text-brand has-focus-visible:ring-2 has-focus-visible:ring-brand has-focus-visible:ring-offset-2"
                   >
                     <input
                       type="radio"
@@ -197,9 +198,10 @@ export default function Login({
                 <button
                   type="button"
                   onClick={() => setStep("fill")}
-                  className="bg-brand px-12 cursor-pointer py-3 text-xl text-white transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  className="flex items-center group gap-4 bg-brand px-8 cursor-pointer py-3 text-xl text-white transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 >
                   ดำเนินการต่อ
+                  <FaArrowRightToBracket className="group-hover:translate-x-2 duration-200" />
                 </button>
               </div>
               {dots}
@@ -329,6 +331,12 @@ export default function Login({
                       </button>
                     </div>
                   </div>
+
+                  { role === "teacher" && (
+                    <Link href="/register" className="text-brand text-md font-semibold cursor-pointer hover:underline">
+                      สร้างบัญชีสำหรับคุณครู
+                    </Link>
+                  )}
 
                   <button
                     type="submit"
