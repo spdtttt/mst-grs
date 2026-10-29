@@ -1,0 +1,21 @@
+import { Suspense, type ComponentType } from "react";
+import { redirect } from "next/navigation";
+import { getCurrentUser, type User } from "@/src/lib/auth";
+import { ROLE_HOME, type Role } from "@/src/lib/domain";
+
+// role มาจาก session ฝั่ง backend: เข้าหน้าของ role อื่นจะถูกส่งกลับหน้าของตัวเอง
+export function rolePage(role: Role, Page: ComponentType<{ user: User }>) {
+  async function Guard() {
+    const user = await getCurrentUser();
+    if (!user) redirect("/login");
+    if (user.role !== role) redirect(ROLE_HOME[user.role]);
+    return <Page user={user} />;
+  }
+  return function RolePage() {
+    return (
+      <Suspense fallback={<p className="p-8 text-gray-400">กำลังโหลด...</p>}>
+        <Guard />
+      </Suspense>
+    );
+  };
+}

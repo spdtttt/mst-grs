@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode, type SubmitEvent } from "react";
-import { type Role } from "../lib/domain";
+import { ROLE_HOME, type Role } from "@/src/lib/domain";
 import Image from "next/image";
 import Link from "next/link";
 import { FaArrowRightToBracket } from "react-icons/fa6";
@@ -117,10 +117,8 @@ const bg =
   "https://scontent.fbkk22-2.fna.fbcdn.net/v/t1.6435-9/60696240_1373159869502740_4681198174327537664_n.jpg?stp=dst-jpg_tt6&cstp=mx2048x1152&ctp=s2048x1152&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=cf85f3&_nc_eui2=AeF7MbmuC6VCAm37uORj5O9rFr1cF6cD6twWvVwXpwPq3D1uHAtVtK61nKsfUMSlvc09mcqdSnsqMZECwmJgCk_K&_nc_ohc=o5PnE2nmCRQQ7kNvwGofCUp&_nc_oc=AdpNxh3GuXxnW8RzShvYq-Aifcx3_bBP4YWKqniRPhnMdlBY64S6MEFPI9sXGU34cZ9wBVvokU6Yn4YccB25P5c5&_nc_zt=23&_nc_ht=scontent.fbkk22-2.fna&_nc_gid=YDMtGwvft11tkFHU9Dhl_A&_nc_ss=7b2a8&oh=00_AQPa6RUDgFa2qUivT7ihwJXyFD-dy0AHJ1C5XzlxrTcxmQ&oe=6B075896";
 
 export default function Login({
-  next = "/",
   initialRole = "student",
 }: {
-  next?: string;
   initialRole?: Role;
 }) {
   const [role, setRole] = useState<Role>(initialRole);
@@ -149,7 +147,7 @@ export default function Login({
       if (res.ok) {
         // โหลดหน้าใหม่ทั้งหมดเหมือนตอน logout: router.replace ที่ถูกส่งกลับมา /login (เช่น cookie ไม่ถูกเก็บ)
         // จะคงหน้าเดิมไว้ ปุ่มค้าง "กำลังเข้าสู่ระบบ..." และฟอร์มยังมีเลขบัตร/รหัสผ่านค้างใน memory
-        window.location.replace(next);
+        window.location.replace(ROLE_HOME[role]);
         return;
       }
       const body = await res.json().catch(() => null);

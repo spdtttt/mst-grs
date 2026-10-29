@@ -1,7 +1,15 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-export default function LogoutButton() {
+export default function LogoutButton({
+  className = "cursor-pointer border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-wait disabled:opacity-70",
+  title,
+  children = "ออกจากระบบ",
+}: {
+  className?: string;
+  title?: string;
+  children?: ReactNode;
+}) {
   const [pending, setPending] = useState(false);
 
   return (
@@ -15,9 +23,10 @@ export default function LogoutButton() {
         // ทำให้ฟอร์ม login ยังมีเลขบัตรของคนก่อน และหน้า dashboard ของเขายังค้างอยู่ใน memory
         window.location.replace("/login");
       }}
-      className="cursor-pointer border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-wait disabled:opacity-70"
+      title={title}
+      className={className}
     >
-      ออกจากระบบ
+      {children}
     </button>
   );
 }

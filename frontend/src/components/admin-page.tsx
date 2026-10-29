@@ -1,5 +1,5 @@
 import type { User } from "../lib/auth";
-import LogoutButton from "./logout-button";
+import LogoutButton from "./auth/logout-button";
 
 export default function AdminPage({ user }: { user: User }) {
   return (
