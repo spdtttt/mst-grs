@@ -30,3 +30,7 @@
     --breakpoint-roomy: 75.0625rem;
     --breakpoint-large: 96.875rem;
 }
+
+.swal2-container {
+  font-family: var(--font-noto);
+}

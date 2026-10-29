@@ -3,7 +3,6 @@ import { useState, type ReactNode, type SubmitEvent } from "react";
 import { type Role } from "../lib/domain";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FaArrowRightToBracket } from "react-icons/fa6";
 import { IoEye, IoEyeOff } from "react-icons/io5";
 
@@ -129,7 +128,6 @@ export default function Login({
   const [step, setStep] = useState<steps>("selectRoles");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const router = useRouter();
   const fields = CREDENTIALS[role];
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -149,11 +147,9 @@ export default function Login({
         }),
       });
       if (res.ok) {
-        // ล้างฟอร์ม: Next เก็บหน้านี้ไว้ใน memory หลังเปลี่ยนหน้า ไม่ควรมีเลขบัตรหรือรหัสผ่านค้าง
-        // ปุ่มยัง disabled ไว้ระหว่างเปลี่ยนหน้า
-        formEl.reset();
-        setVisible(false);
-        router.replace(next);
+        // โหลดหน้าใหม่ทั้งหมดเหมือนตอน logout: router.replace ที่ถูกส่งกลับมา /login (เช่น cookie ไม่ถูกเก็บ)
+        // จะคงหน้าเดิมไว้ ปุ่มค้าง "กำลังเข้าสู่ระบบ..." และฟอร์มยังมีเลขบัตร/รหัสผ่านค้างใน memory
+        window.location.replace(next);
         return;
       }
       const body = await res.json().catch(() => null);

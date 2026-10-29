@@ -5,8 +5,8 @@ import * as profilesService from '../profiles/profiles.service.js';
 import * as authRepo from './auth.repo.js';
 
 export const SESSION_DAYS = 7;
-const MAX_ATTEMPTS = 5;
-const ATTEMPT_WINDOW_MINUTES = 15;
+export const MAX_ATTEMPTS = 5;
+export const ATTEMPT_WINDOW_MINUTES = 15;
 
 // bucket ห้ามเก็บเลขบัตรตรง ๆ จึงใช้ hash แทน
 function attemptBucket(role: profilesService.Role, identifier: string) {

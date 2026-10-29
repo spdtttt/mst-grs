@@ -4,7 +4,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import Select from "react-select";
 import { IoEye, IoEyeOff } from "react-icons/io5";
-import { useRouter } from "next/navigation";
+import Swal from "sweetalert2";
 
 const inputField =
   "max-w-full border outline-none focus:border-brand focus:shadow-[0_0_0_3px_#713cd115] bg-white  w-full border-gray-400 py-2.5 pr-10 pl-5 text-[#2F3038]";
@@ -19,13 +19,7 @@ const prefixOptions = ["นาย", "นาง", "นางสาว", "ว่�
   }),
 );
 
-export const Register = ({
-  next = "/login",
-  role = "teacher",
-}: {
-  next?: string;
-  role?: string;
-}) => {
+export const Register = () => {
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,12 +30,53 @@ export const Register = ({
     lastName: "",
     password: "",
   });
-  const router = useRouter();
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
     setError(null);
+
+    try {
+      const res = await fetch("/api/teacher-register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          namePrefix: values.namePrefix,
+          firstName: values.firstName,
+          lastName: values.lastName,
+          citizenId: values.citizenId,
+          password: values.password,
+        }),
+      });
+
+      if (res.ok) {
+        setValues({
+          citizenId: "",
+          namePrefix: "",
+          firstName: "",
+          lastName: "",
+          password: "",
+        });
+        setVisible(false);
+        Swal.fire({
+          title: "สร้างบัญชีสำเร็จ",
+          icon: "success",
+          text: "สามารถเข้าสู่ระบบด้วยรหัสผ่านที่ตั้งไว้ได้เลย",
+        })
+        return;
+      }
+
+      const body = await res.json().catch(() => null);
+      setError(
+        res.status === 400
+          ? body?.error
+          : "สร้างบัญชีไม่สำเร็จ กรุณาลองใหม่",
+      );
+    } catch {
+      setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -107,7 +142,7 @@ export const Register = ({
               onSubmit={handleSubmit}
               className="mt-7 flex flex-1 flex-col space-y-5"
             >
-              <div className="mb-4 block text-sm text-gray-800">
+              <div className="mb-4 block text-gray-800">
                 <label
                   htmlFor="identifier"
                   className="mb-2 ml-3 block text-sm text-gray-800"
@@ -132,7 +167,7 @@ export const Register = ({
                 />
               </div>
 
-              <div className="mb-4 block text-sm text-gray-800">
+              <div className="mb-4 block text-gray-800">
                 <label
                   htmlFor="prefix"
                   className="mb-2 ml-3 block text-sm text-gray-800"
@@ -147,7 +182,7 @@ export const Register = ({
                   isSearchable={false}
                   isDisabled={pending}
                   placeholder="เลือกคำนำหน้า"
-                  className="mt-2 text-sm"
+                  className="mt-2"
                   options={prefixOptions}
                   value={
                     prefixOptions.find(
@@ -185,7 +220,7 @@ export const Register = ({
                 />
               </div>
 
-              <div className="mb-4 flex gap-2 text-sm text-gray-800">
+              <div className="mb-4 grid gap-4 sm:grid-cols-2 text-gray-800">
                 <div>
                   <label
                     htmlFor="firstName"
@@ -234,7 +269,7 @@ export const Register = ({
                 </div>
               </div>
 
-              <div className="mb-4 block text-sm text-gray-800">
+              <div className="mb-4 block text-gray-800">
                 <label
                   htmlFor="password"
                   className="mb-2 ml-3 block text-sm text-gray-800"
