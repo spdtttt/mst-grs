@@ -1,4 +1,5 @@
-import { rolePage } from "@/src/components/role-page";
-import StudentPage from "@/src/components/student-page";
+import { redirect } from "next/navigation";
 
-export default rolePage("student", StudentPage);
+export default function TeacherHome() {
+  redirect("/std/dashboard");
+}

@@ -7,10 +7,11 @@ export default function RoleLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="flex min-h-screen">
       {/* cacheComponents เปิดอยู่: ส่วนที่อ่าน cookie ต้องอยู่ใน Suspense */}
-      <Suspense fallback={<div className="bg-sidebar sticky top-0 h-screen w-63 shrink-0" />}>
+      <Suspense fallback={<div className="bg-sidebar sticky top-0 h-screen w-0 shrink-0 lg:w-63" />}>
         <Nav />
       </Suspense>
-      <main className="min-w-0 flex-1">{children}</main>
+      {/* มือถือ: เว้นที่ด้านบนให้ปุ่มเมนูมุมซ้าย ไม่ให้ทับเนื้อหา */}
+      <main className="min-w-0 flex-1 max-lg:pt-14">{children}</main>
     </div>
   );
 }

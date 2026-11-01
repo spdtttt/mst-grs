@@ -26,7 +26,11 @@ const ROLE_LABEL: Record<Role, string> = {
 
 // เมนูของแต่ละ role: เพิ่มรายการได้ที่นี่
 const MENUS: Record<Role, NavItem[]> = {
-  student: [{ label: "แดชบอร์ด", href: ROLE_HOME.student, icon: MdApps }],
+  student: [
+    { label: "แดชบอร์ด", href: "/std/dashboard", icon: MdApps },
+    { label: "รายการคงค้าง", href: "/std/records", icon: MdEditNote },
+    { label: "ประวัติการแก้ไข", href: "/std/history", icon: MdHistory },
+  ],
   teacher: [
     { label: "แดชบอร์ด", href: "/teacher/dashboard", icon: MdApps },
     { label: "คำร้องของนักเรียน", href: "/teacher/records", icon: MdEditNote },
@@ -43,29 +47,57 @@ const MENUS: Record<Role, NavItem[]> = {
 const itemClass =
   "flex w-full items-center gap-4 whitespace-nowrap px-6.5 py-3.5 text-left transition-colors";
 
+// ต่ำกว่า lg (1024px) = มือถือ/แท็บเล็ต: ซ่อน sidebar เปิดด้วยปุ่มมุมบนซ้าย
+const isMobile = () => matchMedia("(width < 64rem)").matches;
+
 export const SideNavBar = ({ user }: { user: User }) => {
   const [open, setOpen] = useState(true);
+  // drawer ใช้เฉพาะจอเล็ก, open/hovered ใช้เฉพาะจอ lg ขึ้นไป
+  const [drawer, setDrawer] = useState(false);
   // hover เก็บเป็น state แทน CSS :hover เพื่อให้กดหุบแล้วหุบทันทีแม้เมาส์ยังอยู่บน sidebar
   const [hovered, setHovered] = useState(false);
   const expanded = open || hovered;
   // ตอนหุบ ข้อความยังโผล่ที่ขอบ w-18 อยู่เล็กน้อย จึงจางทิ้ง
-  const fade = `transition-opacity duration-250 ${expanded ? "" : "opacity-0"}`;
+  const fade = `transition-opacity duration-250 ${expanded ? "" : "lg:opacity-0"}`;
   const pathname = usePathname();
+  // ไฮไลต์เมนูที่กดทันที ไม่ต้องรอ server ตอบ: ผูกกับ pathname ตอนกด เปลี่ยนหน้าเสร็จก็กลับไปใช้ pathname เอง
+  const [clicked, setClicked] = useState({ from: pathname, href: pathname });
+  const current = clicked.from === pathname ? clicked.href : pathname;
   const home = ROLE_HOME[user.role];
 
   return (
     // กล่องนอกจองพื้นที่ตาม open เท่านั้น ตอน hover nav ข้างในขยายลอยทับเนื้อหา ไม่ดันหน้า
+    // จอเล็กไม่จองพื้นที่ drawer ลอยทับเนื้อหา
     <div
-      className={`sticky top-0 h-screen shrink-0 transition-[width] duration-250 ${
-        open ? "w-63" : "w-18"
+      className={`sticky top-0 h-screen w-0 shrink-0 transition-[width] duration-250 ${
+        open ? "lg:w-63" : "lg:w-18"
       }`}
     >
+      {drawer ? (
+        <div
+          aria-hidden
+          onClick={() => setDrawer(false)}
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setDrawer(true)}
+          aria-label="เปิดเมนู"
+          aria-expanded={false}
+          className="bg-sidebar fixed left-3 top-3 z-30 cursor-pointer rounded-lg p-1.5 text-3xl text-white shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
+        >
+          <IoMenuOutline />
+        </button>
+      )}
       <nav
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`font-noto bg-sidebar absolute inset-y-0 left-0 z-40 flex flex-col overflow-y-auto overflow-x-hidden text-gray-300 transition-[width] duration-250 ${
-          expanded ? "w-63" : "w-18"
-        } ${hovered && !open ? "shadow-2xl" : ""}`}
+        className={`font-noto bg-sidebar absolute inset-y-0 left-0 z-40 flex w-63 flex-col overflow-y-auto overflow-x-hidden text-gray-300 transition-[width,translate,visibility] duration-250 ${
+          expanded ? "" : "lg:w-18"
+        } ${hovered && !open ? "lg:shadow-2xl" : ""} ${
+          drawer ? "max-lg:shadow-2xl" : "max-lg:invisible max-lg:-translate-x-full"
+        }`}
       >
         {/* User Info + Hamburger */}
         <div className="flex w-63 shrink-0 items-center gap-2 border-b border-gray-700 px-4 py-3">
@@ -87,6 +119,7 @@ export const SideNavBar = ({ user }: { user: User }) => {
           <button
             type="button"
             onClick={() => {
+              if (isMobile()) return setDrawer(false);
               // เปิดค้างอยู่: หุบทันทีแม้เมาส์ยังอยู่ / กางเพราะ hover: ปักให้เปิดค้าง
               // (กางเพราะ hover ไม่ต้องกดหุบ เลื่อนเมาส์ออกก็หุบเอง)
               setOpen(!open);
@@ -95,7 +128,7 @@ export const SideNavBar = ({ user }: { user: User }) => {
             aria-label={open ? "ย่อเมนู" : "ปักเมนูให้เปิดค้างไว้"}
             aria-expanded={open}
             className={`cursor-pointer rounded text-3xl text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              expanded ? "" : "invisible"
+              expanded ? "" : "lg:invisible"
             }`}
           >
             <IoMenuOutline />
@@ -107,13 +140,19 @@ export const SideNavBar = ({ user }: { user: User }) => {
           {MENUS[user.role].map(({ label, href, icon: Icon }) => {
             // หน้าแรกของ role ต้องตรงเป๊ะ ไม่งั้นจะ active ทุกหน้าย่อย
             const active =
-              href === home ? pathname === href : pathname.startsWith(href);
+              href === home ? current === href : current.startsWith(href);
             return (
               <li key={href}>
                 <Link
                   href={href}
                   title={expanded ? undefined : label}
                   aria-current={active ? "page" : undefined}
+                  onClick={(e) => {
+                    setDrawer(false);
+                    // ctrl/cmd/shift+คลิก = เปิดแท็บใหม่ หน้านี้ไม่เปลี่ยน ห้ามย้ายไฮไลต์
+                    if (!e.ctrlKey && !e.metaKey && !e.shiftKey)
+                      setClicked({ from: pathname, href });
+                  }}
                   className={`${itemClass} ${
                     active
                       ? "bg-sidebar-active font-semibold text-white"

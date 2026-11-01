@@ -1,4 +1,4 @@
 import { rolePage } from "@/src/components/role-page";
-import TeacherPage from "@/src/components/teacher-page";
+import Records from "@/src/components/teacher/records";
 
-export default rolePage("teacher", TeacherPage);
+export default rolePage("teacher", Records);
