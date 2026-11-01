@@ -1,4 +1,5 @@
-import { rolePage } from "@/src/components/role-page";
-import AdminPage from "@/src/components/admin-page";
+import { redirect } from "next/navigation";
 
-export default rolePage("admin", AdminPage);
+export default function AdminHome() {
+    redirect("/admin/students")
+}

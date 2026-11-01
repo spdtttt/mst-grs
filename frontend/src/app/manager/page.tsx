@@ -1,4 +1,5 @@
-import { rolePage } from "@/src/components/role-page";
-import ManagerPage from "@/src/components/manager-page";
+import { redirect } from "next/navigation";
 
-export default rolePage("manager", ManagerPage);
+export default function ManagerHome() {
+    redirect("/manager/overview")
+}

@@ -9,13 +9,14 @@ import {
   MdEditNote,
   MdHistory,
   MdFileDownload,
+  MdManageAccounts,
 } from "react-icons/md";
-import { IoMenuOutline, IoListSharp } from "react-icons/io5";
-import { IoIosStats } from "react-icons/io";
+import { IoMenuOutline, IoListSharp, IoPeople } from "react-icons/io5";
+import { IoIosStats, IoIosSettings } from "react-icons/io";
 import { FaCircleCheck } from "react-icons/fa6";
 import type { User } from "../lib/auth";
 import { ROLE_HOME, type Role } from "../lib/domain";
-import { LuClipboardList } from "react-icons/lu";
+import { LuClipboardList, LuImport } from "react-icons/lu";
 
 type NavItem = { label: string; href: string; icon: IconType };
 
@@ -48,10 +49,22 @@ const MENUS: Record<Role, NavItem[]> = {
     { label: "ส่งออกข้อมูล", href: "/acdm/export", icon: MdFileDownload },
     { label: "ภาพรวมสถิติ", href: "/acdm/overview", icon: IoIosStats },
     { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/acdm/not-completed-students", icon: LuClipboardList },
-    { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/acdm/completed-students", icon: FaCircleCheck }
+    { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/acdm/completed-students", icon: FaCircleCheck },
   ],
-  admin: [{ label: "แดชบอร์ด", href: ROLE_HOME.admin, icon: MdApps }],
-  manager: [{ label: "แดชบอร์ด", href: ROLE_HOME.manager, icon: MdApps }],
+  admin: [
+    { label: "รายชื่อนักเรียน", href: "/admin/students", icon: IoPeople },
+    { label: "รายชื่อคุณครู", href: "/admin/teachers", icon: IoPeople },
+    { label: "รายชื่อฝ่ายวัดผล", href: "/admin/academics", icon: IoPeople },
+    { label: "รายชิ่อผู้บริหาร", href: "/admin/managers", icon: IoPeople },
+    { label: "จัดการนักเรียนใหม่", href: "/admin/manage-student", icon: MdManageAccounts },
+    { label: "นำเข้าข้อมูล", href: "/admin/import", icon: LuImport },
+    { label: "ตั้งค่าระบบ", href: "/admin/setting", icon: IoIosSettings },
+  ],
+  manager: [
+    { label: "ภาพรวมสถิติ", href: "/manager/overview", icon: IoIosStats },
+    { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/manager/not-completed-students", icon: LuClipboardList },
+    { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/manager/completed-students", icon: FaCircleCheck },
+  ],
 };
 
 // ข้อความไม่ตัดบรรทัด และไอคอนอยู่ตำแหน่งเดิมทั้งตอนหุบ/กาง (กึ่งกลางของ w-18)
