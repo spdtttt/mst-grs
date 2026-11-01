@@ -1,4 +1,5 @@
-import { rolePage } from "@/src/components/role-page";
-import AcademicPage from "@/src/components/academic-page";
+import { redirect } from "next/navigation";
 
-export default rolePage("academic", AcademicPage);
+export default function AcademicHome() {
+    redirect("/acdm/dashboard")
+}

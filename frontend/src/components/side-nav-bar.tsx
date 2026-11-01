@@ -10,9 +10,12 @@ import {
   MdHistory,
   MdFileDownload,
 } from "react-icons/md";
-import { IoMenuOutline } from "react-icons/io5";
+import { IoMenuOutline, IoListSharp } from "react-icons/io5";
+import { IoIosStats } from "react-icons/io";
+import { FaCircleCheck } from "react-icons/fa6";
 import type { User } from "../lib/auth";
 import { ROLE_HOME, type Role } from "../lib/domain";
+import { LuClipboardList } from "react-icons/lu";
 
 type NavItem = { label: string; href: string; icon: IconType };
 
@@ -33,11 +36,20 @@ const MENUS: Record<Role, NavItem[]> = {
   ],
   teacher: [
     { label: "แดชบอร์ด", href: "/teacher/dashboard", icon: MdApps },
-    { label: "คำร้องของนักเรียน", href: "/teacher/records", icon: MdEditNote },
+    { label: "คำร้องของนักเรียน", href: "/teacher/records", icon: IoListSharp },
     { label: "ประวัติการแก้ไข", href: "/teacher/history", icon: MdHistory },
     { label: "ส่งออกข้อมูล", href: "/teacher/export", icon: MdFileDownload },
   ],
-  academic: [{ label: "แดชบอร์ด", href: ROLE_HOME.academic, icon: MdApps }],
+  academic: [
+    { label: "แดชบอร์ด", href: "/acdm/dashboard", icon: MdApps },
+    { label: "รายการรออนุมัติ", href: "/acdm/waiting-list", icon: IoListSharp },
+    { label: "รายการคงค้าง", href: "/acdm/records", icon: MdEditNote },
+    { label: "ประวัติการแก้ไขผลการเรียน", href: "/acdm/history", icon: MdHistory },
+    { label: "ส่งออกข้อมูล", href: "/acdm/export", icon: MdFileDownload },
+    { label: "ภาพรวมสถิติ", href: "/acdm/overview", icon: IoIosStats },
+    { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/acdm/not-completed-students", icon: LuClipboardList },
+    { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/acdm/completed-students", icon: FaCircleCheck }
+  ],
   admin: [{ label: "แดชบอร์ด", href: ROLE_HOME.admin, icon: MdApps }],
   manager: [{ label: "แดชบอร์ด", href: ROLE_HOME.manager, icon: MdApps }],
 };
