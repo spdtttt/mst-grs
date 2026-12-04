@@ -1,8 +1,9 @@
 "use client";
-import { useState, type ReactNode, type SubmitEvent } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import type { Role } from "@/src/lib/domain";
 import Image from "next/image";
 import Link from "next/link";
+import { signInAction, type SignInState } from "@/src/app/login/actions";
 import { FaArrowRightToBracket } from "react-icons/fa6";
 import { IoEye, IoEyeOff } from "react-icons/io5";
 import bg from "@/public/60477784_1373159512836109_3187445730310619136_n.jpg";
@@ -123,18 +124,11 @@ export default function Login({
   const [role, setRole] = useState<Role>(initialRole);
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState<steps>("selectRoles");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [state, formAction, pending] = useActionState(signInAction, { error: null } as SignInState);
+  // กดย้อนกลับแล้วซ่อน error เดิม: ส่งฟอร์มใหม่จะได้ state ใหม่ จึงแสดง error ครั้งใหม่ได้
+  const [dismissed, setDismissed] = useState<SignInState | null>(null);
+  const error = state !== dismissed ? state.error : null;
   const fields = CREDENTIALS[role];
-
-  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setPending(true);
-    setError(null);
-    // shortcut: ถอด backend เดิมออกแล้ว, เชื่อม Supabase Auth ตรงนี้แล้ว redirect ไป ROLE_HOME[role]
-    setError("ระบบเข้าสู่ระบบยังไม่พร้อมใช้งาน");
-    setPending(false);
-  }
 
   const dots = (
     <div className="mt-8 flex justify-center gap-2" aria-hidden="true">
@@ -205,7 +199,7 @@ export default function Login({
                 <button
                   type="button"
                   onClick={() => {
-                    setError(null);
+                    setDismissed(state);
                     setStep("fill");
                   }}
                   className="flex items-center group gap-4 bg-brand px-8 cursor-pointer py-3 text-xl text-white transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
@@ -236,7 +230,7 @@ export default function Login({
                 type="button"
                 onClick={() => {
                   setVisible(false);
-                  setError(null);
+                  setDismissed(state);
                   setStep("selectRoles");
                 }}
                 className="-ml-2 flex w-fit cursor-pointer items-center gap-1 px-2 py-2 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
@@ -283,9 +277,10 @@ export default function Login({
                 </h1>
 
                 <form
-                  onSubmit={handleSubmit}
+                  action={formAction}
                   className="mt-10 flex flex-1 flex-col space-y-5"
                 >
+                  <input type="hidden" name="role" value={role} />
                   <div>
                     <label
                       htmlFor="identifier"
@@ -300,6 +295,7 @@ export default function Login({
                       autoComplete="username"
                       required
                       autoFocus
+                      defaultValue={state.role === role ? state.identifier : undefined}
                       placeholder={fields.identifier.placeholder}
                       inputMode={fields.identifier.inputMode}
                       maxLength={fields.identifier.maxLength}

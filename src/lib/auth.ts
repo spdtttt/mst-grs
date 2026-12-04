@@ -23,7 +23,7 @@ function encodeSession(session: Session): string {
   return `${payload}.${sign(payload).toString("base64url")}`;
 }
 
-// คืน null ถ้า cookie ถูกแก้ หมดอายุ หรือรูปแบบผิด
+// คืน null ถ้า cookie ถูกแก้หรือรูปแบบผิด (วันหมดอายุเช็คใน getCurrentUser)
 function decodeSession(value: string): Session | null {
   const [payload, sig] = value.split(".");
   if (!payload || !sig) return null;
@@ -32,7 +32,7 @@ function decodeSession(value: string): Session | null {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
     const s = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<Session>;
-    if (typeof s.sub !== "string" || !isRole(s.role) || typeof s.exp !== "number" || s.exp < Date.now() / 1000) return null;
+    if (typeof s.sub !== "string" || !isRole(s.role) || typeof s.exp !== "number") return null;
     return { sub: s.sub, role: s.role, exp: s.exp };
   } catch {
     return null;
@@ -51,6 +51,8 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
     select: { id: true, role: true, fullName: true, extraRoles: { select: { role: true } } },
   });
   // role ใน session ต้องเป็น role หลักหรือ role เสริมของบัญชีนี้ (ผู้ใช้หลาย role เลือกได้ทีละ role)
+  // เช็คหมดอายุหลัง query DB: partialPrefetching ห้ามอ่าน Date.now() ก่อนข้อมูลที่ไม่ได้ cache
+  if (session.exp < Date.now() / 1000) return null;
   if (!account || (account.role !== session.role && !account.extraRoles.some((r) => r.role === session.role)))
     return null;
   return { id: account.id, role: session.role, fullName: account.fullName };

@@ -20,3 +20,13 @@ export const ROLE_HOME: Record<Role, string> = {
     admin: "/admin",
     manager: "/manager",
 };
+
+// หน้าแรกจริงของแต่ละ role: next.config.ts ใช้ redirect จาก ROLE_HOME มาที่นี่
+// Server Action ต้อง redirect มาที่นี่ตรงๆ เพราะ redirect() จาก Server Action ไม่ผ่าน redirects() ใน next.config.ts
+export const ROLE_LANDING: Record<Role, string> = {
+    student: "/std/dashboard",
+    teacher: "/teacher/dashboard",
+    academic: "/acdm/dashboard",
+    admin: "/admin/students",
+    manager: "/manager/overview",
+};

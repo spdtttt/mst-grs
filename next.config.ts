@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ROLE_HOME, ROLE_LANDING, type Role } from "./src/lib/domain";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -17,13 +18,11 @@ const nextConfig: NextConfig = {
   },
   // หน้าแรกของแต่ละ role (ROLE_HOME): redirect ใน page.tsx ทำให้ partialPrefetching ตรวจ instant ไม่ผ่าน
   async redirects() {
-    return [
-      { source: "/teacher", destination: "/teacher/dashboard", permanent: false },
-      { source: "/std", destination: "/std/dashboard", permanent: false },
-      { source: "/admin", destination: "/admin/students", permanent: false },
-      { source: "/acdm", destination: "/acdm/dashboard", permanent: false },
-      { source: "/manager", destination: "/manager/overview", permanent: false },
-    ];
+    return (Object.keys(ROLE_HOME) as Role[]).map((role) => ({
+      source: ROLE_HOME[role],
+      destination: ROLE_LANDING[role],
+      permanent: false,
+    }));
   },
   images: {
     remotePatterns: [
