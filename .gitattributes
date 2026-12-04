@@ -1,0 +1,2 @@
+# Prisma เช็ค checksum ของ migration: ห้าม git แปลงเป็น CRLF
+prisma/migrations/**/*.sql text eol=lf

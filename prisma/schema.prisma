@@ -7,3 +7,45 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum AppRole {
+  student
+  teacher
+  academic
+  admin
+  manager
+
+  @@map("app_role")
+}
+
+// คอลัมน์เฉพาะ role ปล่อย null ได้: นักเรียน (studentCode, classroom, rollNumber), ครู (learningSubjectGroup),
+// manager ใช้ username/password แทน citizen id
+model Account {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role                 AppRole
+  fullName             String        @map("full_name")
+  studentCode          String?       @unique @map("student_code")
+  classroom            String?
+  namePrefix           String        @map("name_prefix")
+  firstName            String        @map("first_name")
+  lastName             String        @map("last_name")
+  rollNumber           Int?          @map("roll_number")
+  citizenIdEncrypted   String?       @map("citizen_id_encrypted")
+  citizenIdHash        String?       @unique @map("citizen_id_hash")
+  username             String?       @unique
+  password             String?
+  learningSubjectGroup String?       @map("learning_subject_group")
+  extraRoles           ProfileRole[]
+
+  @@map("accounts")
+}
+
+// role เพิ่มเติมของผู้ใช้คนเดียวที่มีหลาย role (ใช้ account เดียวกันเข้าสู่ระบบ)
+model ProfileRole {
+  profileId String  @map("profile_id") @db.Uuid
+  role      AppRole
+  account   Account @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, role])
+  @@map("profile_roles")
+}
