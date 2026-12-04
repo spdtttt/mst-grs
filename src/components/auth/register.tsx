@@ -1,6 +1,7 @@
 "use client";
 import { useState, type SubmitEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import Select from "react-select";
 import { IoEye, IoEyeOff } from "react-icons/io5";
@@ -21,6 +22,7 @@ export const Register = () => {
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const [values, setValues] = useState({
     citizenId: "",
     namePrefix: "",
@@ -29,14 +31,29 @@ export const Register = () => {
     password: "",
   });
 
-  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     setPending(true);
     setError(null);
-
-    // shortcut: ถอด backend เดิมออกแล้ว, เชื่อม Supabase ตรงนี้ (เคยใช้ Swal แจ้ง "สร้างบัญชีสำเร็จ")
-    setError("ระบบสมัครสมาชิกยังไม่พร้อมใช้งาน");
-    setPending(false);
+    try {
+      const res = await fetch("/api/teacher-register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const data: { message?: string } | null = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.message ?? "ลงทะเบียนไม่สำเร็จ กรุณาลองใหม่");
+        return;
+      }
+      // ล้างรหัสผ่านออกจาก state: ไม่ต้องค้างไว้ในหน้าหลังลงทะเบียนเสร็จ
+      setValues((current) => ({ ...current, password: "" }));
+      setDone(true);
+    } catch {
+      setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -267,9 +284,18 @@ export const Register = () => {
                 </p>
               )}
 
+              {done && (
+                <p role="status" className="ml-3 text-sm text-green-700">
+                  ลงทะเบียนสำเร็จ{" "}
+                  <Link href="/login" className="font-semibold text-brand hover:underline">
+                    ไปหน้าเข้าสู่ระบบ
+                  </Link>
+                </p>
+              )}
+
               <button
                 type="submit"
-                disabled={pending}
+                disabled={pending || done}
                 className="mt-auto w-full bg-brand py-3 font-medium text-white transition hover:bg-brand/90 cursor-pointer disabled:cursor-wait disabled:opacity-70"
               >
                 {pending ? "กำลังสร้างบัญชี..." : "สร้างบัญชี"}
