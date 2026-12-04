@@ -1,0 +1,9 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// URL อยู่ใน prisma.config.ts (CLI) และ src/lib/prisma.ts (ตอนแอปรัน)
+datasource db {
+  provider = "postgresql"
+}
