@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { FaArrowRightToBracket } from "react-icons/fa6";
 import { IoEye, IoEyeOff } from "react-icons/io5";
+import bg from "@/public/60477784_1373159512836109_3187445730310619136_n.jpg";
+import modalBg from "@/public/932838994_3017008585319113_1631878512888300291_n.jpg";
 
 type steps = "selectRoles" | "fill";
 const STEPS: steps[] = ["selectRoles", "fill"];
@@ -113,9 +115,6 @@ const CREDENTIALS: Record<Role, { identifier: Field; password: Field }> = {
 const inputField =
   "max-w-full border outline-none focus:border-brand focus:shadow-[0_0_0_3px_#713cd115] bg-white  w-full border-gray-400 py-2.5 pr-10 pl-5 text-[#2F3038]";
 
-const bg =
-  "https://scontent.fbkk22-2.fna.fbcdn.net/v/t1.6435-9/60696240_1373159869502740_4681198174327537664_n.jpg?stp=dst-jpg_tt6&cstp=mx2048x1152&ctp=s2048x1152&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=cf85f3&_nc_eui2=AeF7MbmuC6VCAm37uORj5O9rFr1cF6cD6twWvVwXpwPq3D1uHAtVtK61nKsfUMSlvc09mcqdSnsqMZECwmJgCk_K&_nc_ohc=o5PnE2nmCRQQ7kNvwGofCUp&_nc_oc=AdpNxh3GuXxnW8RzShvYq-Aifcx3_bBP4YWKqniRPhnMdlBY64S6MEFPI9sXGU34cZ9wBVvokU6Yn4YccB25P5c5&_nc_zt=23&_nc_ht=scontent.fbkk22-2.fna&_nc_gid=YDMtGwvft11tkFHU9Dhl_A&_nc_ss=7b2a8&oh=00_AQPa6RUDgFa2qUivT7ihwJXyFD-dy0AHJ1C5XzlxrTcxmQ&oe=6B075896";
-
 export default function Login({
   initialRole = "student",
 }: {
@@ -150,14 +149,12 @@ export default function Login({
 
   return (
     <div className="font-noto min-h-screen flex justify-center items-center p-4 sm:px-[7.5vw] relative">
-      {bg && (
-        <Image
+      <Image
           src={bg}
           alt="MST Background"
           fill
           className="-z-10 object-cover opacity-75"
-        />
-      )}
+      />
 
       {/* สัดส่วนตามแบบ: กล่องสูง ~82% และกว้าง ~85% ของหน้าจอ */}
       <div className="bg-white/90 rounded-3xl shadow-xl w-full min-h-[82vh] lg:h-[82vh] flex overflow-hidden">
@@ -225,7 +222,7 @@ export default function Login({
             {/* ฝั่งซ้าย: รูปภาพ (มุมโค้งได้จาก overflow-hidden ของกล่อง) */}
             <div className="relative hidden w-[65%] lg:block">
               <Image
-                src="https://scontent.fbkk22-7.fna.fbcdn.net/v/t1.6435-9/60477784_1373159512836109_3187445730310619136_n.jpg?stp=dst-jpg_tt6&cstp=mx2048x1152&ctp=s2048x1152&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=cf85f3&_nc_eui2=AeGJB3AVc1BqrsvObXDn-3hL3aKslOvHYaPdoqyU68dho3nXLDuCoY9x5tB0tM03wqc7wu1OusGRNT2Zcirz2O34&_nc_ohc=hrOeF4s6G2AQ7kNvwGUy3sJ&_nc_oc=Adq3n__lS_4X3pcShrdRr-cdczB5oqrJPwO3PCpMPckUA7ZYnZZQHIJe8jbhy_X8ZISxl8IfQgvNXPXX6VcVOfgN&_nc_zt=23&_nc_ht=scontent.fbkk22-7.fna&_nc_gid=FbLNDJ6JjwVuS0NITI4nPQ&_nc_ss=7b2a8&oh=00_AQO_pM5p60E-GozYY3OTK9XpKzc2oPJ64nvvDM2XlPKJtg&oe=6B07C81D"
+                src={modalBg}
                 alt="MST View"
                 fill
                 className="absolute inset-0 h-full w-full object-cover"
