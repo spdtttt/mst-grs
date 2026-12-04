@@ -43,6 +43,7 @@ next-env.d.ts
 
 # prisma client (สร้างใหม่ด้วย prisma generate)
 /src/generated/prisma
+
 .agents
 .claude
 skills-lock.json
