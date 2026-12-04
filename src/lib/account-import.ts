@@ -1,0 +1,103 @@
+import { normalizeCitizenId } from "./citizen-id";
+
+export type ImportRole = "student" | "teacher";
+
+export type AccountRow = {
+  row: number; // เลขแถวในไฟล์ (แถว 1 คือหัวตาราง)
+  citizenId: string;
+  namePrefix: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  studentCode: string | null;
+  classroom: string | null;
+  rollNumber: number | null;
+  learningSubjectGroup: string | null;
+};
+
+export type RowError = { row: number; message: string };
+
+export const IMPORT_HEADERS: Record<ImportRole, string[]> = {
+  student: ["เลขประจำตัวประชาชน", "รหัสนักเรียน", "คำนำหน้าชื่อ", "ชื่อ", "นามสกุล", "ชั้น/ห้อง", "เลขที่"],
+  teacher: ["รหัสผู้ใช้", "ผู้ใช้", "กลุ่มสาระการเรียนรู้"],
+};
+
+// เรียงยาวไปสั้น: "นางสาว" ต้องเจอก่อน "นาง"
+const TEACHER_PREFIXES = ["ว่าที่ร้อยตรีหญิง", "ว่าที่ร้อยตรี", "ว่าที่ ร.ต.หญิง", "ว่าที่ ร.ต.", "นางสาว", "นาง", "นาย", "ดร."];
+
+// "เเ" (สระเอสองตัว) ที่พิมพ์แทน "แ" และช่องว่างซ้อน
+export function cleanThai(value: string): string {
+  return value.replace(/เเ/g, "แ").replace(/\s+/g, " ").trim();
+}
+
+// "102  นางสาวนันทวัน  จันทร์คง" -> { namePrefix: "นางสาว", firstName: "นันทวัน", lastName: "จันทร์คง" }
+export function splitTeacherName(value: string): { namePrefix: string; firstName: string; lastName: string } | null {
+  const name = cleanThai(value.replace(/[0-9๐-๙]/g, ""));
+  const namePrefix = TEACHER_PREFIXES.find((p) => name.startsWith(p));
+  if (!namePrefix) return null;
+  const [firstName, ...rest] = name.slice(namePrefix.length).trim().split(" ");
+  if (!firstName || rest.length === 0) return null;
+  return { namePrefix, firstName, lastName: rest.join(" ") };
+}
+
+function parseStudent(cell: (h: string) => string, row: number): AccountRow | string {
+  const citizenId = normalizeCitizenId(cell("เลขประจำตัวประชาชน"));
+  if (!citizenId) return "เลขประจำตัวประชาชนไม่ถูกต้อง";
+  const studentCode = cell("รหัสนักเรียน").trim();
+  const namePrefix = cleanThai(cell("คำนำหน้าชื่อ"));
+  const firstName = cleanThai(cell("ชื่อ"));
+  const lastName = cleanThai(cell("นามสกุล"));
+  // "ม.6/9" -> "6/9"
+  const classroom = cleanThai(cell("ชั้น/ห้อง")).replace(/^ม\.?\s*/, "");
+  const rollNumber = Number(cell("เลขที่").trim());
+  if (!studentCode || !namePrefix || !firstName || !lastName || !classroom) return "ข้อมูลไม่ครบ";
+  if (!Number.isInteger(rollNumber) || rollNumber <= 0) return "เลขที่ไม่ถูกต้อง";
+  return {
+    row, citizenId, namePrefix, firstName, lastName,
+    fullName: `${namePrefix}${firstName} ${lastName}`,
+    studentCode, classroom, rollNumber, learningSubjectGroup: null,
+  };
+}
+
+function parseTeacher(cell: (h: string) => string, row: number): AccountRow | string {
+  const citizenId = normalizeCitizenId(cell("รหัสผู้ใช้"));
+  if (!citizenId) return "รหัสผู้ใช้ (เลขประจำตัวประชาชน) ไม่ถูกต้อง";
+  const name = splitTeacherName(cell("ผู้ใช้"));
+  if (!name) return "แยกคำนำหน้า ชื่อ นามสกุล จากคอลัมน์ผู้ใช้ไม่ได้";
+  const learningSubjectGroup = cleanThai(cell("กลุ่มสาระการเรียนรู้"));
+  if (!learningSubjectGroup) return "ไม่มีกลุ่มสาระการเรียนรู้";
+  return {
+    row, citizenId, ...name,
+    fullName: `${name.namePrefix}${name.firstName} ${name.lastName}`,
+    studentCode: null, classroom: null, rollNumber: null, learningSubjectGroup,
+  };
+}
+
+// ตรวจและแปลงทุกแถว: มี error แถวเดียวก็ไม่บันทึกทั้งไฟล์ (route เป็นคนตัดสิน)
+export function parseAccountRows(
+  role: ImportRole,
+  rows: Record<string, unknown>[],
+): { accounts: AccountRow[]; errors: RowError[] } {
+  const accounts: AccountRow[] = [];
+  const errors: RowError[] = [];
+  const seenIds = new Set<string>();
+  const seenCodes = new Set<string>();
+
+  for (const [i, raw] of rows.entries()) {
+    const row = i + 2;
+    const cell = (h: string): string => String(raw[h] ?? "");
+    const result = role === "student" ? parseStudent(cell, row) : parseTeacher(cell, row);
+    if (typeof result === "string") {
+      errors.push({ row, message: result });
+    } else if (seenIds.has(result.citizenId)) {
+      errors.push({ row, message: "เลขประจำตัวประชาชนซ้ำกับแถวก่อนหน้าในไฟล์" });
+    } else if (result.studentCode && seenCodes.has(result.studentCode)) {
+      errors.push({ row, message: "รหัสนักเรียนซ้ำกับแถวก่อนหน้าในไฟล์" });
+    } else {
+      seenIds.add(result.citizenId);
+      if (result.studentCode) seenCodes.add(result.studentCode);
+      accounts.push(result);
+    }
+  }
+  return { accounts, errors };
+}
