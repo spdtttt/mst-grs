@@ -1,5 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { signOutAction } from "@/src/app/login/actions";
 
 export default function LogoutButton({
   className = "cursor-pointer border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-wait disabled:opacity-70",
@@ -18,7 +19,13 @@ export default function LogoutButton({
       disabled={pending}
       onClick={async () => {
         setPending(true);
-        // shortcut: ยังไม่มี backend ให้ logout, เพิ่ม Supabase signOut ตรงนี้
+        try {
+          await signOutAction();
+        } catch {
+          // ลบ cookie ไม่สำเร็จ (เช่น เน็ตหลุด): ไม่เปลี่ยนหน้า ให้กดใหม่ได้
+          setPending(false);
+          return;
+        }
         // โหลดหน้าใหม่ทั้งหมด: router.replace จะคืน state ของหน้าที่เคยเปิด
         // ทำให้ฟอร์ม login ยังมีเลขบัตรของคนก่อน และหน้า dashboard ของเขายังค้างอยู่ใน memory
         window.location.replace("/login");
