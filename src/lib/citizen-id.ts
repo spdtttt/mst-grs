@@ -1,9 +1,11 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 // ตัด - และช่องว่างออก แล้วตรวจว่าเป็นเลข 13 หลักที่หลักสุดท้าย (check digit) ถูกต้อง: คืน null ถ้าไม่ถูก
-export function normalizeCitizenId(value: string): string | null {
+// checkDigit = false: ไฟล์ครูมีเลขที่ check digit ไม่ผ่าน (อาจเป็นรหัสที่โรงเรียนออกเอง) ตรวจแค่ 13 หลัก
+export function normalizeCitizenId(value: string, checkDigit = true): string | null {
   const id = value.replace(/[\s-]/g, "");
   if (!/^\d{13}$/.test(id)) return null;
+  if (!checkDigit) return id;
   const sum = [...id.slice(0, 12)].reduce((s, d, i) => s + Number(d) * (13 - i), 0);
   return (11 - (sum % 11)) % 10 === Number(id[12]) ? id : null;
 }

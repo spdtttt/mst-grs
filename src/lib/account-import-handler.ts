@@ -16,20 +16,23 @@ function decodeCsv(buf: Buffer): string {
   }
 }
 
-function readSheet(buf: Buffer, ext: string): Record<string, unknown>[] {
+type Sheet = { name: string; rows: Record<string, unknown>[] };
+
+// อ่านทุก sheet (ไฟล์นักเรียนแยก sheet ตามระดับชั้น)
+function readSheets(buf: Buffer, ext: string): Sheet[] {
   // raw: true ให้ CSV คงค่าเป็นข้อความ ไม่แปลง "027898" เป็นตัวเลข
   const wb = ext === "csv" ? XLSX.read(decodeCsv(buf), { type: "string", raw: true }) : XLSX.read(buf, { type: "buffer" });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  if (!sheet) return [];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { raw: true, defval: "" });
-  // หัวตารางอาจมีช่องว่างเกินมา
-  return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim(), v])));
+  return wb.SheetNames.map((name) => {
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[name], { raw: true, defval: "" });
+    // หัวตารางอาจมีช่องว่างเกินมา
+    return { name, rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim(), v]))) };
+  });
 }
 
 // คืน null ถ้าไฟล์เสียหรือไม่ใช่ spreadsheet
-function readRows(buf: Buffer, ext: string): Record<string, unknown>[] | null {
+function readFile(buf: Buffer, ext: string): Sheet[] | null {
   try {
-    return readSheet(buf, ext);
+    return readSheets(buf, ext);
   } catch {
     return null;
   }
@@ -40,7 +43,7 @@ function errorResponse(status: number, message: string, errors?: RowError[]): Re
 }
 
 // รับ multipart/form-data ช่อง file (.csv .xlsx .xls)
-// ตอบ { created, overwritten } หรือ { message, errors: [{ row, message }] } ถ้ามีแถวผิด (ไม่บันทึกอะไรเลย)
+// ตอบ { created, overwritten } หรือ { message, errors: [{ sheet, row, message }] } ถ้ามีแถวผิด (ไม่บันทึกอะไรเลย)
 export async function importAccounts(request: Request, role: ImportRole): Promise<Response> {
   const user = await getCurrentUser();
   if (!user) return errorResponse(401, "กรุณาเข้าสู่ระบบ");
@@ -53,11 +56,14 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
   if (!["csv", "xlsx", "xls"].includes(ext)) return errorResponse(400, "รองรับเฉพาะไฟล์ .csv .xlsx .xls");
   if (file.size > MAX_FILE_BYTES) return errorResponse(400, "ไฟล์ใหญ่เกิน 5 MB");
 
-  const rows = readRows(Buffer.from(await file.arrayBuffer()), ext);
-  if (!rows) return errorResponse(400, "อ่านไฟล์ไม่ได้");
-  if (rows.length === 0) return errorResponse(400, "ไฟล์ไม่มีข้อมูล");
-  const missing = IMPORT_HEADERS[role].filter((h) => !(h in rows[0]));
-  if (missing.length > 0) return errorResponse(400, `ไม่พบคอลัมน์: ${missing.join(", ")}`);
+  const sheets = readFile(Buffer.from(await file.arrayBuffer()), ext)?.filter((s) => s.rows.length > 0);
+  if (!sheets) return errorResponse(400, "อ่านไฟล์ไม่ได้");
+  if (sheets.length === 0) return errorResponse(400, "ไฟล์ไม่มีข้อมูล");
+  for (const s of sheets) {
+    const missing = IMPORT_HEADERS[role].filter((h) => !(h in s.rows[0]));
+    if (missing.length > 0) return errorResponse(400, `sheet "${s.name}" ไม่พบคอลัมน์: ${missing.join(", ")}`);
+  }
+  const rows = sheets.flatMap((s) => s.rows.map((cells, i) => ({ sheet: s.name, row: i + 2, cells })));
 
   const { accounts, errors } = parseAccountRows(role, rows);
   if (errors.length > 0) return errorResponse(400, "ข้อมูลในไฟล์ไม่ถูกต้อง", errors);
@@ -77,18 +83,18 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
   const byCode = new Map(existing.map((e) => [e.studentCode, e]));
 
   const creates: Prisma.AccountCreateManyInput[] = [];
-  const updates: { id: string; data: Prisma.AccountUpdateInput }[] = [];
+  const updates: { id: string; data: Prisma.AccountCreateManyInput }[] = [];
   for (const a of withHash) {
     const matchHash = byHash.get(a.citizenIdHash);
     const matchCode = a.studentCode ? byCode.get(a.studentCode) : undefined;
     if (matchHash && matchCode && matchHash.id !== matchCode.id) {
-      errors.push({ row: a.row, message: "เลขประจำตัวประชาชนและรหัสนักเรียนตรงกับคนละบัญชีในระบบ" });
+      errors.push({ sheet: a.sheet, row: a.row, message: "เลขประจำตัวประชาชนและรหัสนักเรียนตรงกับคนละบัญชีในระบบ" });
       continue;
     }
     const target = matchHash ?? matchCode;
     // กันการเขียนทับบัญชีของ role อื่น เช่น เลขบัตรของครูโผล่ในไฟล์นักเรียน
     if (target && target.role !== role) {
-      errors.push({ row: a.row, message: `ข้อมูลนี้เป็นบัญชี ${target.role} อยู่แล้วในระบบ` });
+      errors.push({ sheet: a.sheet, row: a.row, message: `ข้อมูลนี้เป็นบัญชี ${target.role} อยู่แล้วในระบบ` });
       continue;
     }
     const data: Prisma.AccountCreateManyInput = {
@@ -110,11 +116,31 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
   if (errors.length > 0) return errorResponse(400, "ข้อมูลในไฟล์ขัดกับข้อมูลในระบบ", errors);
 
   try {
-    // shortcut: update ทีละแถวใน transaction เดียว ช้าถ้า overwrite หลายพันแถว, เปลี่ยนเป็น UPDATE ... FROM (VALUES ...) ถ้าเจอ timeout
-    await prisma.$transaction([
-      prisma.account.createMany({ data: creates }),
-      ...updates.map((u) => prisma.account.update({ where: { id: u.id }, data: u.data })),
-    ]);
+    // เขียนทับทั้งหมดใน UPDATE เดียว: update ทีละแถวหลายพันแถวช้าจน transaction หมดเวลา
+    // role ไม่ต้อง update: บัญชีที่ role ไม่ตรงถูกตีกลับไปแล้วข้างบน
+    const col = <K extends keyof Prisma.AccountCreateManyInput>(k: K): Prisma.AccountCreateManyInput[K][] =>
+      updates.map((u) => u.data[k]);
+    await prisma.$transaction(
+      [
+        prisma.account.createMany({ data: creates }),
+        prisma.$executeRaw`
+          UPDATE "accounts" AS a SET
+            "full_name" = v.full_name, "name_prefix" = v.name_prefix, "first_name" = v.first_name,
+            "last_name" = v.last_name, "student_code" = v.student_code, "classroom" = v.classroom,
+            "roll_number" = v.roll_number, "learning_subject_group" = v.learning_subject_group,
+            "citizen_id_encrypted" = v.citizen_id_encrypted, "citizen_id_hash" = v.citizen_id_hash
+          FROM unnest(
+            ${updates.map((u) => u.id)}::uuid[], ${col("fullName")}::text[], ${col("namePrefix")}::text[],
+            ${col("firstName")}::text[], ${col("lastName")}::text[], ${col("studentCode")}::text[],
+            ${col("classroom")}::text[], ${col("rollNumber")}::int[], ${col("learningSubjectGroup")}::text[],
+            ${col("citizenIdEncrypted")}::text[], ${col("citizenIdHash")}::text[]
+          ) AS v(id, full_name, name_prefix, first_name, last_name, student_code, classroom,
+                 roll_number, learning_subject_group, citizen_id_encrypted, citizen_id_hash)
+          WHERE a."id" = v.id`,
+      ],
+      // ค่าเริ่มต้น 5 วินาทีไม่พอกับไฟล์นักเรียนทั้งโรงเรียน: ให้เท่ากับเวลาสูงสุดของ function บน Vercel (300 วินาที)
+      { timeout: 300_000 },
+    );
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
       return errorResponse(409, "ข้อมูลซ้ำกับบัญชีอื่นในระบบ ไม่ได้บันทึก");
