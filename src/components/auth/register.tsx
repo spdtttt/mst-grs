@@ -2,6 +2,7 @@
 import { useState, type SubmitEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { registerTeacherAction } from "@/src/app/register/actions";
 import { redirect } from "next/navigation";
 import Select from "react-select";
 import { IoEye, IoEyeOff } from "react-icons/io5";
@@ -36,14 +37,9 @@ export const Register = () => {
     setPending(true);
     setError(null);
     try {
-      const res = await fetch("/api/teacher-register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
-      });
-      const data: { message?: string } | null = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.message ?? "ลงทะเบียนไม่สำเร็จ กรุณาลองใหม่");
+      const result = await registerTeacherAction(values);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
       // ล้างรหัสผ่านออกจาก state: ไม่ต้องค้างไว้ในหน้าหลังลงทะเบียนเสร็จ
