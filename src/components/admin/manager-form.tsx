@@ -1,14 +1,10 @@
 "use client";
 import { useState, type SubmitEvent } from "react";
 import { IoEye, IoEyeOff } from "react-icons/io5";
-import Select from "react-select";
 import { createManagerAction } from "@/src/app/admin/managers/actions";
+import { inputField, PrefixSelect } from "@/src/components/admin/prefix-select";
 
-const inputField =
-  "w-full border border-gray-400 bg-white py-2.5 px-4 text-ink outline-none focus:border-brand disabled:bg-gray-100";
 const labelClass = "mb-2 block text-sm text-gray-800";
-
-const prefixOptions = ["นาย", "นาง", "นางสาว", "ดร.", "ว่าที่ร้อยตรี"].map((p) => ({ value: p, label: p }));
 
 const EMPTY = { name_prefix: "", first_name: "", last_name: "", username: "", password: "" };
 
@@ -55,38 +51,12 @@ export function ManagerForm(): React.JSX.Element {
       <div className="grid gap-4 sm:grid-cols-[10rem_1fr_1fr]">
         <div>
           <label htmlFor="manager-name_prefix" className={labelClass}>คำนำหน้าชื่อ</label>
-          <Select
-            inputId="manager-name_prefix"
-            instanceId="manager-name_prefix"
-            name="name_prefix"
+          <PrefixSelect
+            id="manager-name_prefix"
             required
-            isSearchable={false}
-            isDisabled={pending}
-            placeholder="เลือก"
-            options={prefixOptions}
-            value={prefixOptions.find((o) => o.value === values.name_prefix) ?? null}
-            onChange={(o) => setValues({ ...values, name_prefix: o?.value ?? "" })}
-            // ให้หน้าตาเหมือน input ข้างๆ: สูงเท่ากัน มุมเหลี่ยม ไม่มี shadow ตอน focus
-            styles={{
-              control: (base, state) => ({
-                ...base,
-                minHeight: 46,
-                borderRadius: 0,
-                boxShadow: "none",
-                borderColor: state.isFocused ? "var(--color-brand)" : "var(--color-gray-400)",
-                "&:hover": { borderColor: "var(--color-brand)" },
-              }),
-            }}
-            theme={(theme) => ({
-              ...theme,
-              colors: {
-                ...theme.colors,
-                primary: "var(--color-sidebar-active)",
-                primary25: "var(--color-topbar-strip-ink)",
-                primary50: "var(--color-brand-soft)",
-                neutral80: "var(--color-ink)",
-              },
-            })}
+            disabled={pending}
+            value={values.name_prefix}
+            onChange={(name_prefix) => setValues({ ...values, name_prefix })}
           />
         </div>
         <div>
@@ -149,9 +119,9 @@ export function ManagerForm(): React.JSX.Element {
         <button
           type="submit"
           disabled={pending}
-          className="bg-sidebar-active cursor-pointer px-6 py-2.5 font-medium text-white transition hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+          className="bg-sidebar-active cursor-pointer px-4 py-2 font-medium text-white transition hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
         >
-          {pending ? "กำลังเพิ่มบัญชี..." : "เพิ่มบัญชี"}
+          เพิ่มบัญชี
         </button>
       </div>
     </form>

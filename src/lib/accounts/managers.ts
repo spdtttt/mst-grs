@@ -1,0 +1,147 @@
+import { getCurrentUser } from "@/src/lib/auth/session";
+import { prisma } from "@/src/lib/prisma";
+import { hashPassword } from "@/src/lib/crypto/password";
+import { cleanThai } from "@/src/lib/accounts/parse-rows";
+import { Prisma } from "@/src/generated/prisma/client";
+
+const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 128;
+// ไม่มีช่องว่าง: หน้า login ตัดช่องว่างหัวท้ายของ username ก่อนค้นหา และช่องกรอกยาวได้ 40 ตัว
+const USERNAME = /^[A-Za-z0-9._-]{3,40}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type ManagerAccount = { id: string; username: string | null; fullName: string };
+
+type Status = 400 | 401 | 403 | 404 | 409;
+type Failure = { ok: false; status: Status; message: string };
+
+export type CreateManagerResult = { ok: true; account: ManagerAccount } | Failure;
+export type ManagerResult = { ok: true } | Failure;
+
+function fail(status: Status, message: string): Failure {
+  return { ok: false, status, message };
+}
+
+// ทุกฟังก์ชันในไฟล์นี้เช็คสิทธิ์เอง: Server Action ก็เป็น endpoint ที่ใครเรียกก็ได้
+async function requireAdmin(): Promise<Failure | null> {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
+  if (user.role !== "admin") return fail(403, "ไม่มีสิทธิ์จัดการบัญชีผู้บริหาร");
+  return null;
+}
+
+function checkPassword(password: unknown): Failure | string {
+  if (typeof password !== "string") return fail(400, "ข้อมูลไม่ครบ");
+  if (password.length < MIN_PASSWORD) return fail(400, `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD} ตัวอักษร`);
+  // จำกัดความยาวก่อนส่งให้ scrypt: กันคนส่งข้อความยาวมากๆ ให้ server ทำงานหนัก
+  if (password.length > MAX_PASSWORD) return fail(400, `รหัสผ่านยาวได้ไม่เกิน ${MAX_PASSWORD} ตัวอักษร`);
+  return password;
+}
+
+type Profile = { namePrefix: string; firstName: string; lastName: string; fullName: string; username: string };
+
+// ชื่อและ username: ใช้ทั้งตอนสร้างและตอนแก้ไข
+function checkProfile(input: Record<string, unknown>): Failure | Profile {
+  const { name_prefix, first_name, last_name, username } = input;
+  if (
+    typeof name_prefix !== "string" || typeof first_name !== "string" || typeof last_name !== "string" ||
+    typeof username !== "string"
+  )
+    return fail(400, "ข้อมูลไม่ครบ");
+  // ล้าง "เเ" และช่องว่างซ้อนแบบเดียวกับตอนนำเข้าครู
+  const namePrefix = cleanThai(name_prefix);
+  const firstName = cleanThai(first_name);
+  const lastName = cleanThai(last_name);
+  if (!namePrefix || !firstName || !lastName) return fail(400, "ข้อมูลไม่ครบ");
+  if (!USERNAME.test(username)) return fail(400, "ชื่อผู้ใช้ต้องยาว 3-40 ตัว ใช้ได้เฉพาะ a-z A-Z 0-9 . _ -");
+  return { namePrefix, firstName, lastName, fullName: `${namePrefix}${firstName} ${lastName}`, username };
+}
+
+// id มาจาก client: ต้องเป็น uuid (คอลัมน์เป็น @db.Uuid ส่งค่าอื่นไป Prisma จะ error)
+function checkId(id: unknown): Failure | string {
+  return typeof id === "string" && UUID.test(id) ? id : fail(400, "ไม่พบบัญชีที่เลือก");
+}
+
+const NOT_FOUND = "ไม่พบบัญชีผู้บริหารนี้ อาจถูกลบไปแล้ว";
+const DUPLICATE = "ชื่อผู้ใช้นี้มีในระบบแล้ว";
+
+function isDuplicate(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+}
+
+// สร้างบัญชีผู้บริหาร (เข้าสู่ระบบด้วย username + password) เรียกได้เฉพาะ admin
+// ใช้ร่วมกันทั้ง POST /api/create-account/manager และ Server Action ของหน้า admin/managers
+// รับ unknown เพราะค่ามาจากผู้ใช้โดยตรง: { role: "manager", name_prefix, first_name, last_name, username, password }
+export async function createManager(input: unknown): Promise<CreateManagerResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  const fields = (input ?? {}) as Record<string, unknown>;
+  if (fields.role !== "manager") return fail(400, "role ต้องเป็น manager");
+  const profile = checkProfile(fields);
+  if ("ok" in profile) return profile;
+  const password = checkPassword(fields.password);
+  if (typeof password !== "string") return password;
+
+  try {
+    const account = await prisma.account.create({
+      data: { role: "manager", ...profile, password: await hashPassword(password) },
+      select: { id: true, username: true, fullName: true },
+    });
+    return { ok: true, account };
+  } catch (e) {
+    if (isDuplicate(e)) return fail(409, DUPLICATE);
+    throw e;
+  }
+}
+
+// ทุก UPDATE/DELETE มี role: "manager" ใน where: ส่ง id ของบัญชี role อื่นมา (นักเรียน, admin) จะไม่โดนแตะ
+// { id, name_prefix, first_name, last_name, username }
+export async function updateManager(input: unknown): Promise<ManagerResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const id = checkId(fields.id);
+  if (typeof id !== "string") return id;
+  const profile = checkProfile(fields);
+  if ("ok" in profile) return profile;
+
+  try {
+    const { count } = await prisma.account.updateMany({ where: { id, role: "manager" }, data: profile });
+    return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  } catch (e) {
+    if (isDuplicate(e)) return fail(409, DUPLICATE);
+    throw e;
+  }
+}
+
+// { id, password }: ตั้งรหัสผ่านใหม่ทับของเดิม
+// shortcut: cookie session ที่ออกไปแล้วยังใช้ได้จนหมดอายุ (7 วัน), ถ้าต้องให้หลุดทันทีต้องเก็บ session ใน DB
+export async function setManagerPassword(input: unknown): Promise<ManagerResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const id = checkId(fields.id);
+  if (typeof id !== "string") return id;
+  const password = checkPassword(fields.password);
+  if (typeof password !== "string") return password;
+
+  const { count } = await prisma.account.updateMany({
+    where: { id, role: "manager" },
+    data: { password: await hashPassword(password) },
+  });
+  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+}
+
+// ลบบัญชีทันที: getCurrentUser โหลดบัญชีจาก DB ทุก request ผู้บริหารที่ login ค้างอยู่จึงหลุดทันที
+export async function deleteManager(id: unknown): Promise<ManagerResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  const checked = checkId(id);
+  if (typeof checked !== "string") return checked;
+  const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "manager" } });
+  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+}

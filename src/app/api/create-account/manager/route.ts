@@ -1,4 +1,4 @@
-import { createManager } from "@/src/lib/accounts/create-manager";
+import { createManager } from "@/src/lib/accounts/managers";
 
 // POST JSON { role: "manager", name_prefix, first_name, last_name, username, password } เฉพาะ admin
 // ตอบ 201 { id, username, fullName } หรือ { message }
