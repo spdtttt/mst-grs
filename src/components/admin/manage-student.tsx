@@ -1,15 +1,10 @@
-import type { User } from "../../lib/auth";
-import LogoutButton from "../auth/logout-button";
+import type { User } from "@/src/lib/auth/session";
 
 export default function ManageStudent({ user }: { user: User }) {
   return (
-    <main className="font-noto mx-auto w-full max-w-5xl p-6 sm:p-10">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-gray-500">จัดการนักเรียนใหม่</p>
-          <h1 className="text-2xl font-semibold">{user.fullName}</h1>
-        </div>
-        <LogoutButton />
+    <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
+      <header>
+        <p className="text-xl text-[#4e5155] font-medium">จัดการรายชื่อนักเรียน</p>
       </header>
     </main>
   );

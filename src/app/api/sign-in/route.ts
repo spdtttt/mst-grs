@@ -1,4 +1,4 @@
-import { signIn } from "@/src/lib/sign-in";
+import { signIn } from "@/src/lib/auth/sign-in";
 import { ROLE_HOME } from "@/src/lib/domain";
 
 // POST JSON { role, identifier, password } ตอบ { role, redirect } และตั้ง cookie session

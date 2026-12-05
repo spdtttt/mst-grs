@@ -1,6 +1,6 @@
 import { Suspense, type ComponentType } from "react";
 import { redirect } from "next/navigation";
-import { getCurrentUser, type User } from "@/src/lib/auth";
+import { getCurrentUser, type User } from "@/src/lib/auth/session";
 import { ROLE_HOME, type Role } from "@/src/lib/domain";
 
 // role มาจาก session ฝั่ง backend: เข้าหน้าของ role อื่นจะถูกส่งกลับหน้าของตัวเอง

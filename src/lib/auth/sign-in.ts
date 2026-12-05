@@ -1,8 +1,8 @@
-import { prisma } from "./prisma";
-import { createSession } from "./auth";
-import { hashCitizenId, normalizeCitizenId } from "./citizen-id";
-import { hashPassword, verifyPassword } from "./password";
-import { isRole, type Role } from "./domain";
+import { prisma } from "@/src/lib/prisma";
+import { createSession } from "@/src/lib/auth/session";
+import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
+import { hashPassword, verifyPassword } from "@/src/lib/crypto/password";
+import { isRole, type Role } from "@/src/lib/domain";
 
 // ข้อความเดียวทุกกรณีที่เข้าไม่ได้: ไม่บอกว่าบัญชีมีอยู่หรือไม่ หรือผิดที่ช่องไหน
 const INVALID = "ข้อมูลเข้าสู่ระบบไม่ถูกต้อง";

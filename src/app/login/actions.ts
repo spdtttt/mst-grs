@@ -1,8 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { signIn } from "@/src/lib/sign-in";
-import { deleteSession } from "@/src/lib/auth";
+import { signIn } from "@/src/lib/auth/sign-in";
+import { deleteSession } from "@/src/lib/auth/session";
 import { ROLE_LANDING } from "@/src/lib/domain";
 
 // role กับ identifier ส่งกลับไปให้ฟอร์มเติมช่องเดิม: React ล้างฟอร์มหลัง action จบ ใส่ผิดแล้วไม่ต้องพิมพ์ใหม่ทั้งหมด

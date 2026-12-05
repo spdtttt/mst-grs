@@ -135,14 +135,14 @@ export default function Login({
       {STEPS.map((s) => (
         <span
           key={s}
-          className={`size-2.5 rounded-full ${s === step ? "bg-brand" : "bg-gray-200"}`}
+          className={`size-2.5 rounded-full ${s === step ? "bg-brand" : "bg-gray-300"}`}
         />
       ))}
     </div>
   );
 
   return (
-    <div className="font-noto min-h-screen flex justify-center items-center p-4 sm:px-[7.5vw] relative">
+    <div className="min-h-screen flex justify-center items-center p-4 sm:px-[7.5vw] relative">
       <Image
           src={bg}
           alt="MST Background"

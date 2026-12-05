@@ -53,7 +53,7 @@ export const Register = () => {
   }
 
   return (
-    <div className="font-noto min-h-screen flex justify-center items-center p-4 sm:px-[7.5vw] relative">
+    <div className="min-h-screen flex justify-center items-center p-4 sm:px-[7.5vw] relative">
       <Image
           src={bg}
           alt="MST Background"

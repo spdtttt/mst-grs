@@ -1,11 +1,13 @@
 @import "tailwindcss";
 
-@import '@fontsource/sarabun';
-@import '@fontsource-variable/noto-sans-thai';
+/* ฟอนต์แบบเดียวกับเว็บ มก.: --font-roboto, --font-prompt มาจาก next/font ใน src/app/layout.tsx
+   แทนค่าเริ่มต้นของ Tailwind: <html> ใช้ font-sans อยู่แล้ว ทุกหน้าได้ฟอนต์นี้โดยไม่ต้องใส่ class */
+@theme inline {
+    --font-sans: var(--font-roboto), var(--font-prompt), -apple-system, BlinkMacSystemFont, "Segoe UI", "Oxygen", "Ubuntu",
+        "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+}
 
 @theme {
-    --font-noto: "Noto Sans Thai Variable", Tahoma, sans-serif;
-    --font-sarabun: "Sarabun", Tahoma, sans-serif;
     --color-brand: #7d1e8a;
     --color-brand-hover: #70176c;
     --color-brand-soft: #f3eaf6;
@@ -17,6 +19,8 @@
     --color-surface: #ffffff;
     --color-sidebar: #2f3337;
     --color-sidebar-active: #03a96b;
+    --color-topbar-strip: #0b7a4f;
+    --color-topbar-strip-ink: #caf1e3;
     --color-success-soft: #eaf6ef;
     --color-info-soft: #eef4fe;
     --color-warning-soft: #fff6e8;
@@ -31,5 +35,5 @@
 }
 
 .swal2-container {
-  font-family: var(--font-noto);
+  font-family: var(--font-sans);
 }

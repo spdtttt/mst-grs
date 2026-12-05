@@ -32,7 +32,9 @@ npx prisma migrate status  # เช็คการเชื่อมต่อ DI
 - `src/app/<role>/...`: route ของแต่ละ role (`std`, `teacher`, `acdm`, `admin`, `manager`) แต่ละ page เป็นแค่ wrapper
 - `src/components/<role>/...`: เนื้อหาของหน้าจริง รับ `{ user }` เป็น prop
 - `src/lib/domain.ts`: `Role`, `Status`, `ROLE_HOME` (หน้าแรกของแต่ละ role)
-- `src/lib/auth.ts`: `User`, `getCurrentUser()`
+- `src/lib/auth/`: `session.ts` (`User`, `getCurrentUser()`, cookie session), `sign-in.ts`, `teacher-register.ts`
+- `src/lib/accounts/`: นำเข้าบัญชีจากไฟล์ (`import.ts` รับ request, `parse-rows.ts` ตรวจและแปลงแถว)
+- `src/lib/crypto/`: `password.ts` (scrypt), `citizen-id.ts` (hash/เข้ารหัสเลขบัตรประชาชน)
 - `src/lib/prisma.ts`: `prisma` client ตัวเดียวของทั้งแอป
 - Import ใช้ alias `@/src/...` (`@/*` ชี้ root ไม่ใช่ `src`)
 
@@ -42,7 +44,7 @@ npx prisma migrate status  # เช็คการเชื่อมต่อ DI
 - เมนู sidebar เพิ่มที่ `MENUS` ใน `src/components/side-nav-bar.tsx`
 - `cacheComponents` เปิดอยู่: อะไรที่อ่าน cookies/database ตอนเรนเดอร์ต้องอยู่ใต้ `<Suspense>` (ดู `rolePage`, `RoleLayout`)
 - Redirect คงที่ใส่ใน `redirects()` ของ `next.config.ts` อย่าเรียก `redirect()` ใน page ที่ไม่มีเงื่อนไข: `partialPrefetching` จะ error "Could not validate `instant`"
-- สีและฟอนต์ใช้ token ใน `@theme` ของ `src/app/globals.css` (`bg-brand`, `font-noto`, `bg-sidebar` ...) แทนค่าสีตรงๆ
+- สีและฟอนต์ใช้ token ใน `@theme` ของ `src/app/globals.css` (`bg-brand`, `bg-sidebar` ...) แทนค่าสีตรงๆ ฟอนต์ตั้งที่ `--font-sans` ทั้งเว็บแล้ว ไม่ต้องใส่ class ฟอนต์
 - รูปใน `public/` ใช้ `import` แล้วส่งให้ `next/image` ห้าม `require()` (eslint `no-require-imports`)
 - จุดที่ทำไว้ชั่วคราวมีคอมเมนต์ `shortcut:` กำกับ
 - ใช้ `const` แทนที่จะเป็น `let` และห้ามใช้ `var`

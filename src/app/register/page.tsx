@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/src/lib/auth";
+import { getCurrentUser } from "@/src/lib/auth/session";
 import { ROLE_HOME } from "@/src/lib/domain";
 import { Register } from "@/src/components/auth/register";
 

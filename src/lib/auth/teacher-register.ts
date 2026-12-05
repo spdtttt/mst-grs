@@ -1,7 +1,7 @@
-import { prisma } from "./prisma";
-import { hashCitizenId, normalizeCitizenId } from "./citizen-id";
-import { hashPassword } from "./password";
-import { cleanThai } from "./account-import";
+import { prisma } from "@/src/lib/prisma";
+import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
+import { hashPassword } from "@/src/lib/crypto/password";
+import { cleanThai } from "@/src/lib/accounts/parse-rows";
 
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 128;

@@ -1,11 +1,11 @@
 import * as XLSX from "xlsx";
-import { getCurrentUser } from "@/src/lib/auth";
+import { getCurrentUser } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
-import { encryptCitizenId, hashCitizenId } from "@/src/lib/citizen-id";
-import { IMPORT_HEADERS, parseAccountRows, type ImportRole, type RowError } from "@/src/lib/account-import";
+import { encryptCitizenId, hashCitizenId } from "@/src/lib/crypto/citizen-id";
+import { IMPORT_HEADERS, parseAccountRows, type ImportRole, type RowError } from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 // CSV จาก Excel ภาษาไทยอาจเป็น UTF-8 หรือ Windows-874 (TIS-620)
 function decodeCsv(buf: Buffer): string {
@@ -54,7 +54,7 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
   if (!(file instanceof File)) return errorResponse(400, "ไม่พบไฟล์");
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   if (!["csv", "xlsx", "xls"].includes(ext)) return errorResponse(400, "รองรับเฉพาะไฟล์ .csv .xlsx .xls");
-  if (file.size > MAX_FILE_BYTES) return errorResponse(400, "ไฟล์ใหญ่เกิน 5 MB");
+  if (file.size > MAX_FILE_BYTES) return errorResponse(400, "ไฟล์ใหญ่เกิน 50 MB");
 
   const sheets = readFile(Buffer.from(await file.arrayBuffer()), ext)?.filter((s) => s.rows.length > 0);
   if (!sheets) return errorResponse(400, "อ่านไฟล์ไม่ได้");

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,8 +14,8 @@ import {
 import { IoMenuOutline, IoListSharp, IoPeople } from "react-icons/io5";
 import { IoIosStats, IoIosSettings } from "react-icons/io";
 import { FaCircleCheck } from "react-icons/fa6";
-import type { User } from "../lib/auth";
-import { ROLE_HOME, type Role } from "../lib/domain";
+import type { User } from "@/src/lib/auth/session";
+import { ROLE_HOME, type Role } from "@/src/lib/domain";
 import { LuClipboardList, LuImport } from "react-icons/lu";
 
 type NavItem = { label: string; href: string; icon: IconType };
@@ -75,6 +75,24 @@ const itemClass =
 // ต่ำกว่า lg (1024px) = มือถือ/แท็บเล็ต: ซ่อน sidebar เปิดด้วยปุ่มมุมบนซ้าย
 const isMobile = () => matchMedia("(width < 64rem)").matches;
 
+// ปุ่มเปิดเมนูอยู่ใน header (RoleLayout) คนละ component กับ SideNavBar จึงสั่งเปิดผ่าน event
+const OPEN_NAV_EVENT = "open-nav";
+
+// ปุ่มเปิดเมนูบนจอเล็ก: อยู่ใน header ให้ตรงกลางแนวตั้งเสมอ แม้ชื่อระบบตัดหลายบรรทัดจน header สูงขึ้น
+// -my-3 ไม่ให้ปุ่มดัน header ให้สูงกว่าเดิม
+export function MenuButton(): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new Event(OPEN_NAV_EVENT))}
+      aria-label="เปิดเมนู"
+      className="-my-3 shrink-0 cursor-pointer rounded-lg p-1.5 text-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
+    >
+      <IoMenuOutline />
+    </button>
+  );
+}
+
 export const SideNavBar = ({ user }: { user: User }) => {
   const [open, setOpen] = useState(true);
   // drawer ใช้เฉพาะจอเล็ก, open/hovered ใช้เฉพาะจอ lg ขึ้นไป
@@ -90,6 +108,12 @@ export const SideNavBar = ({ user }: { user: User }) => {
   const current = clicked.from === pathname ? clicked.href : pathname;
   const home = ROLE_HOME[user.role];
 
+  useEffect(() => {
+    const openDrawer = (): void => setDrawer(true);
+    window.addEventListener(OPEN_NAV_EVENT, openDrawer);
+    return () => window.removeEventListener(OPEN_NAV_EVENT, openDrawer);
+  }, []);
+
   return (
     // กล่องนอกจองพื้นที่ตาม open เท่านั้น ตอน hover nav ข้างในขยายลอยทับเนื้อหา ไม่ดันหน้า
     // จอเล็กไม่จองพื้นที่ drawer ลอยทับเนื้อหา
@@ -98,27 +122,17 @@ export const SideNavBar = ({ user }: { user: User }) => {
         open ? "lg:w-63" : "lg:w-18"
       }`}
     >
-      {drawer ? (
+      {drawer && (
         <div
           aria-hidden
           onClick={() => setDrawer(false)}
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
         />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setDrawer(true)}
-          aria-label="เปิดเมนู"
-          aria-expanded={false}
-          className="bg-sidebar fixed left-3 top-3 z-30 cursor-pointer rounded-lg p-1.5 text-3xl text-white shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
-        >
-          <IoMenuOutline />
-        </button>
       )}
       <nav
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`font-noto bg-sidebar absolute inset-y-0 left-0 z-40 flex w-63 flex-col overflow-y-auto overflow-x-hidden text-gray-300 transition-[width,translate,visibility] duration-250 ${
+        className={`bg-sidebar absolute inset-y-0 left-0 z-40 flex w-63 flex-col overflow-y-auto overflow-x-hidden text-gray-300 transition-[width,translate,visibility] duration-250 ${
           expanded ? "" : "lg:w-18"
         } ${hovered && !open ? "lg:shadow-2xl" : ""} ${
           drawer ? "max-lg:shadow-2xl" : "max-lg:invisible max-lg:-translate-x-full"
@@ -180,8 +194,8 @@ export const SideNavBar = ({ user }: { user: User }) => {
                   }}
                   className={`${itemClass} ${
                     active
-                      ? "bg-sidebar-active font-semibold text-white"
-                      : "hover:text-white"
+                      ? "bg-sidebar-active text-white"
+                      : "text-gray-400 hover:text-white"
                   }`}
                 >
                   <Icon className="shrink-0 text-lg" />

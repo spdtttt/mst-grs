@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { prisma } from "./prisma";
-import { isRole, type Role } from "./domain";
+import { prisma } from "@/src/lib/prisma";
+import { isRole, type Role } from "@/src/lib/domain";
 
-export type User = { id: string; role: Role; fullName: string };
+// studentCode: มีเฉพาะนักเรียน (null สำหรับ role อื่น)
+export type User = { id: string; role: Role; fullName: string; studentCode: string | null };
 
 const SESSION_COOKIE = "session";
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // วินาที
@@ -48,14 +49,14 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
 
   const account = await prisma.account.findUnique({
     where: { id: session.sub },
-    select: { id: true, role: true, fullName: true, extraRoles: { select: { role: true } } },
+    select: { id: true, role: true, fullName: true, studentCode: true, extraRoles: { select: { role: true } } },
   });
   // role ใน session ต้องเป็น role หลักหรือ role เสริมของบัญชีนี้ (ผู้ใช้หลาย role เลือกได้ทีละ role)
   // เช็คหมดอายุหลัง query DB: partialPrefetching ห้ามอ่าน Date.now() ก่อนข้อมูลที่ไม่ได้ cache
   if (session.exp < Date.now() / 1000) return null;
   if (!account || (account.role !== session.role && !account.extraRoles.some((r) => r.role === session.role)))
     return null;
-  return { id: account.id, role: session.role, fullName: account.fullName };
+  return { id: account.id, role: session.role, fullName: account.fullName, studentCode: account.studentCode };
 });
 
 // เรียกได้เฉพาะใน Server Function หรือ Route Handler (ตั้ง cookie ระหว่าง render ไม่ได้)

@@ -1,4 +1,4 @@
-import { normalizeCitizenId } from "./citizen-id";
+import { normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 
 export type ImportRole = "student" | "teacher";
 

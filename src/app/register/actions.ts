@@ -1,6 +1,6 @@
 "use server";
 
-import { registerTeacher } from "@/src/lib/teacher-register";
+import { registerTeacher } from "@/src/lib/auth/teacher-register";
 
 export type RegisterState = { ok: boolean; message: string };
 

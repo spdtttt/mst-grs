@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { getCurrentUser } from "@/src/lib/auth";
-import { SideNavBar } from "@/src/components/side-nav-bar";
+import { getCurrentUser } from "@/src/lib/auth/session";
+import { MenuButton, SideNavBar } from "@/src/components/side-nav-bar";
 import LogoutButton from "@/src/components/auth/logout-button";
 import { RiShutDownLine } from "react-icons/ri";
 
@@ -31,17 +31,25 @@ async function Top() {
   const user = await getCurrentUser();
   if (!user) return null;
   return (
-    // มือถือ: เว้นซ้ายให้ปุ่มเมนูที่ลอยอยู่มุมซ้าย และซ่อนชื่อผู้ใช้ (ดูได้ในเมนู) ให้ชื่อระบบมีที่พอ
-    <header className="bg-sidebar-active font-noto sticky top-0 z-20 flex h-14 items-center gap-4 pl-16 pr-4 font-medium text-white lg:px-6">
-      <div className="min-w-0 flex-1 text-center text-md">ระบบแก้ไขผลการเรียนคงค้าง โรงเรียนเมืองสุราษฎร์ธานี</div>
-      <div aria-hidden className="h-4 w-px shrink-0 bg-white/40 max-sm:hidden" />
-      <span className="shrink-0 max-sm:hidden text-sm">{user.fullName}</span>
-      <LogoutButton
-        title="ออกจากระบบ"
-        className="shrink-0 cursor-pointer rounded text-xl text-gray-200 transition-transform duration-200 hover:scale-125 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-wait disabled:opacity-70"
-      >
-        <RiShutDownLine />
-      </LogoutButton>
+    // มือถือ: ปุ่มเมนูอยู่ซ้ายสุดของ header และซ่อนชื่อผู้ใช้ (ดูได้ในเมนู) ให้ชื่อระบบมีที่พอ
+    <header className="sticky top-0 z-20 text-white">
+      <div className="bg-sidebar-active flex items-center gap-4 py-5 pl-3 pr-4 lg:px-6">
+        <MenuButton />
+        <div className="min-w-0 flex-1 text-center text-md">ระบบแก้ไขผลการเรียนคงค้าง โรงเรียนเมืองสุราษฎร์ธานี</div>
+        <div aria-hidden className="h-4 w-px shrink-0 bg-white/40 max-sm:hidden" />
+        <span className="shrink-0 max-sm:hidden text-sm">{user.fullName}</span>
+        <LogoutButton
+          title="ออกจากระบบ"
+          className="shrink-0 cursor-pointer rounded text-xl text-gray-200 transition-transform duration-200 hover:scale-125 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-wait disabled:opacity-70"
+        >
+          <RiShutDownLine />
+        </LogoutButton>
+      </div>
+  
+      <div className="bg-topbar-strip text-topbar-strip-ink px-4 py-2 text-center text-sm sm:hidden">
+        {user.studentCode && `${user.studentCode} `}
+        {user.fullName}
+      </div>
     </header>
   );
 }

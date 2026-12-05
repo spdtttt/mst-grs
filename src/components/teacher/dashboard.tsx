@@ -1,9 +1,9 @@
-import type { User } from "../../lib/auth";
+import type { User } from "@/src/lib/auth/session";
 import LogoutButton from "../auth/logout-button";
 
 export default function Dashboard({ user }: { user: User }) {
   return (
-    <main className="font-noto mx-auto w-full max-w-5xl p-6 sm:p-10">
+    <main className="mx-auto w-full max-w-5xl p-6 sm:p-10">
       <header className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm text-gray-500">แดชบอร์ด</p>
