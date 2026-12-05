@@ -1,4 +1,5 @@
 import type { User } from "@/src/lib/auth/session";
+import { ManagerForm } from "@/src/components/admin/manager-form";
 
 export default function Managers({ user }: { user: User }) {
   return (
@@ -6,6 +7,9 @@ export default function Managers({ user }: { user: User }) {
       <header>
         <p className="text-xl text-[#4e5155] font-medium">รายชื่อบัญชีผู้บริหาร</p>
       </header>
+      <section className="mt-6">
+        <ManagerForm />
+      </section>
     </main>
   );
 }
