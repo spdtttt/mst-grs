@@ -7,6 +7,10 @@ const noSubscribe = (): (() => void) => () => {};
 // ช่องกรอกของฟอร์มบัญชีผู้บริหาร: ไม่มี shadow ตอน focus เปลี่ยนแค่สีขอบ
 export const inputField =
   "w-full border border-gray-400 bg-white py-2.5 px-4 text-ink outline-none focus:border-brand disabled:bg-gray-100";
+// compact: ช่องในแถวแก้ไขของตาราง สูง 34px เท่ากับตารางผู้บริหาร
+export const compactField =
+  "w-full border border-gray-400 bg-white py-1.5 px-4 text-ink outline-none focus:border-brand disabled:bg-gray-100";
+export const labelClass = "mb-2 block text-sm text-gray-800";
 
 export type Option = { value: string; label: string };
 

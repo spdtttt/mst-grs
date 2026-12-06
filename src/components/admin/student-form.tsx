@@ -1,7 +1,7 @@
 "use client";
 import { useState, type SubmitEvent } from "react";
 import { createStudentAction } from "@/src/app/admin/students/actions";
-import { ChoiceSelect, inputField, type Option } from "@/src/components/admin/prefix-select";
+import { ChoiceSelect, compactField, inputField, labelClass, type Option } from "@/src/components/admin/prefix-select";
 
 const toOptions = (values: string[], label = (v: string): string => v): Option[] =>
   values.map((v) => ({ value: v, label: label(v) }));
@@ -14,10 +14,6 @@ export const EMPTY_STUDENT = {
   student_code: "", citizen_id: "", name_prefix: "", first_name: "", last_name: "", grade: "", room: "", roll_number: "",
 };
 export type StudentValues = typeof EMPTY_STUDENT;
-
-const labelClass = "mb-2 block text-sm text-gray-800";
-// compact: ช่องในแถวแก้ไขของตาราง สูง 34px เท่ากับตารางผู้บริหาร
-const compactField = "w-full border border-gray-400 bg-white py-1.5 px-4 text-ink outline-none focus:border-brand disabled:bg-gray-100";
 
 type FieldsProps = {
   idPrefix: string;

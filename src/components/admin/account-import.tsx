@@ -7,9 +7,24 @@ type Result = { ok: boolean; message: string; errors?: RowError[] };
 
 const MAX_SHOWN_ERRORS = 50;
 
-// นำเข้านักเรียนจากไฟล์ผ่าน POST /api/create-account/student (สิทธิ์ admin เช็คใน importAccounts)
+// ข้อความที่ต่างกันของแต่ละ role (ตรงกับ ImportRole ใน parse-rows.ts)
+const TEXT = {
+  student: {
+    who: "นักเรียน",
+    sheets: "แยก sheet ตามระดับชั้นได้",
+    match: "เลขประจำตัวประชาชนหรือรหัสนักเรียนตรงกัน",
+  },
+  teacher: {
+    who: "ครู",
+    sheets: "หลาย sheet ได้",
+    match: "เลขประจำตัวประชาชนตรงกัน รหัสผ่านที่ตั้งไว้ไม่เปลี่ยน",
+  },
+};
+
+// นำเข้าบัญชีจากไฟล์ผ่าน POST /api/create-account/<role> (สิทธิ์ admin เช็คใน importAccounts)
 // headers: คอลัมน์ที่ไฟล์ต้องมี ส่งมาจาก server เพราะ parse-rows.ts ลาก node:crypto มาด้วย import ใน client ไม่ได้
-export function StudentImport({ headers }: { headers: string[] }): React.JSX.Element {
+export function AccountImport({ role, headers }: { role: keyof typeof TEXT; headers: string[] }): React.JSX.Element {
+  const text = TEXT[role];
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -20,7 +35,7 @@ export function StudentImport({ headers }: { headers: string[] }): React.JSX.Ele
     setPending(true);
     setResult(null);
     try {
-      const res = await fetch("/api/create-account/student", { method: "POST", body: new FormData(form) });
+      const res = await fetch(`/api/create-account/${role}`, { method: "POST", body: new FormData(form) });
       const body = await res.json().catch(() => ({ message: "เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง" }));
       if (res.ok) {
         setResult({ ok: true, message: `นำเข้าแล้ว: เพิ่มใหม่ ${body.created} คน เขียนทับ ${body.overwritten} คน` });
@@ -41,17 +56,17 @@ export function StudentImport({ headers }: { headers: string[] }): React.JSX.Ele
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6">
-      <h2 className="text-lg font-medium text-ink">นำเข้านักเรียนจากไฟล์</h2>
+      <h2 className="text-lg font-medium text-ink">นำเข้า{text.who}จากไฟล์</h2>
       <p className="text-secondary text-sm">
-        รองรับ .csv .xlsx .xls (แยก sheet ตามระดับชั้นได้) คอลัมน์ที่ต้องมี: {headers.join(", ")}
+        รองรับ .csv .xlsx .xls ({text.sheets}) คอลัมน์ที่ต้องมี: {headers.join(", ")}
         <br />
-        นักเรียนที่มีในระบบแล้ว (เลขประจำตัวประชาชนหรือรหัสนักเรียนตรงกัน) จะถูกเขียนทับ ถ้ามีแถวผิดจะไม่บันทึกทั้งไฟล์
+        {text.who}ที่มีในระบบแล้ว ({text.match}) จะถูกเขียนทับ ถ้ามีแถวผิดจะไม่บันทึกทั้งไฟล์
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="student-import-file" className="sr-only">ไฟล์รายชื่อนักเรียน</label>
+        <label htmlFor={`${role}-import-file`} className="sr-only">ไฟล์รายชื่อ{text.who}</label>
         <input
-          id="student-import-file"
+          id={`${role}-import-file`}
           type="file"
           name="file"
           accept=".csv,.xlsx,.xls"

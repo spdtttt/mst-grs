@@ -55,7 +55,7 @@ export function StudentTable({ students }: { students: StudentRowData[] }): Reac
     return (
       (!grade || g === grade) &&
       (!room || r === room) &&
-      (!q || s.fullName.toLowerCase().includes(q) || (s.studentCode ?? "").includes(q))
+      (!q || s.fullName.toLowerCase().includes(q) || (s.studentCode ?? "").toLowerCase().includes(q))
     );
   });
   const shown = filtered.slice(0, MAX_ROWS);

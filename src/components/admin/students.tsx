@@ -3,7 +3,7 @@ import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { StudentForm } from "@/src/components/admin/student-form";
-import { StudentImport } from "@/src/components/admin/student-import";
+import { AccountImport } from "@/src/components/admin/account-import";
 import { StudentTable } from "@/src/components/admin/student-table";
 
 // "6/10" -> [6, 10]: เรียงเป็นตัวเลข เพราะ string "1/10" มาก่อน "1/2"
@@ -51,7 +51,7 @@ export default function Students({ user }: { user: User }) {
         <StudentForm />
       </section>
       <section className="mt-6">
-        <StudentImport headers={IMPORT_HEADERS.student} />
+        <AccountImport role="student" headers={IMPORT_HEADERS.student} />
       </section>
       <section className="mt-6">
         <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายชื่อ...</p>}>
