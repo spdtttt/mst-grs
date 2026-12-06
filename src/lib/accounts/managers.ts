@@ -31,7 +31,7 @@ export async function requireAdmin(what = "จัดการบัญชีผ�
   return null;
 }
 
-function checkPassword(password: unknown): Failure | string {
+export function checkPassword(password: unknown): Failure | string {
   if (typeof password !== "string") return fail(400, "ข้อมูลไม่ครบ");
   if (password.length < MIN_PASSWORD) return fail(400, `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD} ตัวอักษร`);
   // จำกัดความยาวก่อนส่งให้ scrypt: กันคนส่งข้อความยาวมากๆ ให้ server ทำงานหนัก

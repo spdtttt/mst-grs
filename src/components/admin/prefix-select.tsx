@@ -34,11 +34,13 @@ type ChoiceProps = Props & {
   placeholder?: string;
   // มีปุ่ม x ล้างค่า (ใช้กับตัวกรอง: ค่าว่าง = ทั้งหมด)
   clearable?: boolean;
+  // พิมพ์ค้นหาในรายการได้ (รายการยาว เช่นรายชื่อครู)
+  searchable?: boolean;
 };
 
 // react-select หน้าตาเดียวกับ input: ใช้กับคำนำหน้าชื่อ ชั้น ห้อง และตัวกรองในตาราง
 export function ChoiceSelect({
-  id, value, onChange, disabled, required, menuPosition, compact, options, name, placeholder = "เลือก", clearable,
+  id, value, onChange, disabled, required, menuPosition, compact, options, name, placeholder = "เลือก", clearable, searchable,
 }: ChoiceProps): React.JSX.Element {
   // ค่าที่ไม่อยู่ในตัวเลือก (เช่นข้อมูลจากไฟล์นำเข้า) ยังต้องแสดง ไม่งั้นกดแก้ไขแล้วช่องว่าง
   const all = value && !options.some((o) => o.value === value) ? [{ value, label: value }, ...options] : options;
@@ -60,7 +62,8 @@ export function ChoiceSelect({
       instanceId={id}
       name={name}
       required={required}
-      isSearchable={false}
+      isSearchable={searchable ?? false}
+      noOptionsMessage={() => "ไม่พบรายการ"}
       isClearable={clearable}
       isDisabled={disabled}
       menuPosition={menuPosition}
