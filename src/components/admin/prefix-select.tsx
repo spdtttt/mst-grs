@@ -1,9 +1,14 @@
 "use client";
+import { useSyncExternalStore } from "react";
 import Select from "react-select";
+
+const noSubscribe = (): (() => void) => () => {};
 
 // ช่องกรอกของฟอร์มบัญชีผู้บริหาร: ไม่มี shadow ตอน focus เปลี่ยนแค่สีขอบ
 export const inputField =
   "w-full border border-gray-400 bg-white py-2.5 px-4 text-ink outline-none focus:border-brand disabled:bg-gray-100";
+
+export type Option = { value: string; label: string };
 
 const prefixOptions = ["นาย", "นาง", "นางสาว", "ดร.", "ว่าที่ร้อยตรี"].map((p) => ({ value: p, label: p }));
 
@@ -19,20 +24,45 @@ type Props = {
   compact?: boolean;
 };
 
-// คำนำหน้าชื่อ (react-select): ใช้ทั้งฟอร์มเพิ่มบัญชีและตอนแก้ไขในตาราง
-export function PrefixSelect({ id, value, onChange, disabled, required, menuPosition, compact }: Props): React.JSX.Element {
+type ChoiceProps = Props & {
+  options: Option[];
+  name?: string;
+  placeholder?: string;
+  // มีปุ่ม x ล้างค่า (ใช้กับตัวกรอง: ค่าว่าง = ทั้งหมด)
+  clearable?: boolean;
+};
+
+// react-select หน้าตาเดียวกับ input: ใช้กับคำนำหน้าชื่อ ชั้น ห้อง และตัวกรองในตาราง
+export function ChoiceSelect({
+  id, value, onChange, disabled, required, menuPosition, compact, options, name, placeholder = "เลือก", clearable,
+}: ChoiceProps): React.JSX.Element {
+  // ค่าที่ไม่อยู่ในตัวเลือก (เช่นข้อมูลจากไฟล์นำเข้า) ยังต้องแสดง ไม่งั้นกดแก้ไขแล้วช่องว่าง
+  const all = value && !options.some((o) => o.value === value) ? [{ value, label: value }, ...options] : options;
+  const selected = all.find((o) => o.value === value) ?? null;
+  // react-select (emotion) ใส่ <style> คนละที่กันระหว่าง HTML จาก server กับตอน hydrate: error "Hydration failed"
+  // จึงเรนเดอร์ react-select เฉพาะในเบราว์เซอร์ ระหว่างนั้นแสดงกล่องขนาดเท่ากันแทน หน้าไม่กระตุก
+  const isClient = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!isClient)
+    return (
+      <div
+        className={`flex items-center border border-gray-400 bg-white px-2.5 ${compact ? "h-8.5" : "h-11.5"} ${selected ? "text-ink" : "text-gray-500"}`}
+      >
+        {selected?.label ?? placeholder}
+      </div>
+    );
   return (
     <Select
       inputId={id}
       instanceId={id}
-      name="name_prefix"
+      name={name}
       required={required}
       isSearchable={false}
+      isClearable={clearable}
       isDisabled={disabled}
       menuPosition={menuPosition}
-      placeholder="เลือก"
-      options={prefixOptions}
-      value={prefixOptions.find((o) => o.value === value) ?? null}
+      placeholder={placeholder}
+      options={all}
+      value={selected}
       onChange={(o) => onChange(o?.value ?? "")}
       // ให้หน้าตาเหมือน input ข้างๆ: สูงเท่ากัน มุมเหลี่ยม ไม่มี shadow ตอน focus
       styles={{
@@ -46,6 +76,7 @@ export function PrefixSelect({ id, value, onChange, disabled, required, menuPosi
         }),
         // ลูกศรปกติ padding 8px สูงเกิน 34px
         dropdownIndicator: (base) => (compact ? { ...base, padding: 6 } : base),
+        clearIndicator: (base) => (compact ? { ...base, padding: 6 } : base),
         valueContainer: (base) => (compact ? { ...base, padding: "0 8px" } : base),
       }}
       theme={(theme) => ({
@@ -60,4 +91,9 @@ export function PrefixSelect({ id, value, onChange, disabled, required, menuPosi
       })}
     />
   );
+}
+
+// คำนำหน้าชื่อ (react-select): ใช้ทั้งฟอร์มเพิ่มบัญชีและตอนแก้ไขในตาราง
+export function PrefixSelect(props: Props): React.JSX.Element {
+  return <ChoiceSelect {...props} name="name_prefix" options={prefixOptions} />;
 }

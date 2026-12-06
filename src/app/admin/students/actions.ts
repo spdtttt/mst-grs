@@ -1,0 +1,37 @@
+"use server";
+
+import { refresh } from "next/cache";
+import {
+  createStudent,
+  deleteStudent,
+  getStudentCitizenId,
+  updateStudent,
+  type StudentResult,
+} from "@/src/lib/accounts/students";
+
+export type StudentState = { ok: boolean; message: string };
+
+// สิทธิ์ admin และ "แถวนี้เป็นบัญชีนักเรียนจริง" เช็คใน src/lib/accounts/students.ts
+function toState(result: StudentResult, success: string): StudentState {
+  if (!result.ok) return { ok: false, message: result.message };
+  // ให้ตารางรายชื่อในหน้าเดียวกันโหลดใหม่
+  refresh();
+  return { ok: true, message: success };
+}
+
+export async function createStudentAction(input: unknown): Promise<StudentState> {
+  return toState(await createStudent(input), "เพิ่มนักเรียนแล้ว");
+}
+
+export async function updateStudentAction(input: unknown): Promise<StudentState> {
+  return toState(await updateStudent(input), "บันทึกแล้ว");
+}
+
+export async function deleteStudentAction(id: unknown): Promise<StudentState> {
+  return toState(await deleteStudent(id), "ลบบัญชีแล้ว");
+}
+
+export async function getStudentCitizenIdAction(id: unknown): Promise<StudentState & { citizenId?: string }> {
+  const result = await getStudentCitizenId(id);
+  return result.ok ? { ok: true, message: "", citizenId: result.citizenId } : { ok: false, message: result.message };
+}

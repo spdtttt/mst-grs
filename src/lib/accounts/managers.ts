@@ -13,20 +13,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type ManagerAccount = { id: string; username: string | null; fullName: string };
 
 type Status = 400 | 401 | 403 | 404 | 409;
-type Failure = { ok: false; status: Status; message: string };
+export type Failure = { ok: false; status: Status; message: string };
 
 export type CreateManagerResult = { ok: true; account: ManagerAccount } | Failure;
 export type ManagerResult = { ok: true } | Failure;
 
-function fail(status: Status, message: string): Failure {
+export function fail(status: Status, message: string): Failure {
   return { ok: false, status, message };
 }
 
 // ทุกฟังก์ชันในไฟล์นี้เช็คสิทธิ์เอง: Server Action ก็เป็น endpoint ที่ใครเรียกก็ได้
-async function requireAdmin(): Promise<Failure | null> {
+// what: ใช้ร่วมกับ students.ts ("จัดการบัญชีนักเรียน")
+export async function requireAdmin(what = "จัดการบัญชีผู้บริหาร"): Promise<Failure | null> {
   const user = await getCurrentUser();
   if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
-  if (user.role !== "admin") return fail(403, "ไม่มีสิทธิ์จัดการบัญชีผู้บริหาร");
+  if (user.role !== "admin") return fail(403, `ไม่มีสิทธิ์${what}`);
   return null;
 }
 
@@ -58,14 +59,14 @@ function checkProfile(input: Record<string, unknown>): Failure | Profile {
 }
 
 // id มาจาก client: ต้องเป็น uuid (คอลัมน์เป็น @db.Uuid ส่งค่าอื่นไป Prisma จะ error)
-function checkId(id: unknown): Failure | string {
+export function checkId(id: unknown): Failure | string {
   return typeof id === "string" && UUID.test(id) ? id : fail(400, "ไม่พบบัญชีที่เลือก");
 }
 
 const NOT_FOUND = "ไม่พบบัญชีผู้บริหารนี้ อาจถูกลบไปแล้ว";
 const DUPLICATE = "ชื่อผู้ใช้นี้มีในระบบแล้ว";
 
-function isDuplicate(e: unknown): boolean {
+export function isDuplicate(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
