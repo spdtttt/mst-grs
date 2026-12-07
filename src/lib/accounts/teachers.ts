@@ -1,4 +1,5 @@
 import { prisma } from "@/src/lib/prisma";
+import { revokeSessions } from "@/src/lib/auth/session";
 import { decryptCitizenId, encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
@@ -77,7 +78,9 @@ export async function updateTeacher(input: unknown): Promise<TeacherResult> {
 
   try {
     const { count } = await prisma.account.updateMany({ where: { id, role: "teacher" }, data: teacher });
-    return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+    if (count !== 1) return fail(404, NOT_FOUND);
+    await revokeSessions(id);
+    return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
     throw e;
@@ -85,7 +88,6 @@ export async function updateTeacher(input: unknown): Promise<TeacherResult> {
 }
 
 // ล้างรหัสผ่าน: ครูเข้าสู่ระบบไม่ได้จนกว่าจะไปตั้งรหัสผ่านใหม่ที่หน้าลงทะเบียน (registerTeacher รับเฉพาะ password: null)
-// shortcut: cookie session ที่ออกไปแล้วยังใช้ได้จนหมดอายุ (7 วัน), ถ้าต้องให้หลุดทันทีต้องเก็บ session ใน DB
 export async function resetTeacherPassword(id: unknown): Promise<TeacherResult> {
   const denied = await requireAdmin(WHAT);
   if (denied) return denied;
@@ -93,7 +95,9 @@ export async function resetTeacherPassword(id: unknown): Promise<TeacherResult> 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
   const { count } = await prisma.account.updateMany({ where: { id: checked, role: "teacher" }, data: { password: null } });
-  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  if (count !== 1) return fail(404, NOT_FOUND);
+  await revokeSessions(checked);
+  return { ok: true };
 }
 
 export async function deleteTeacher(id: unknown): Promise<TeacherResult> {

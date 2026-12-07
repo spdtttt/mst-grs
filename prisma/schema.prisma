@@ -36,6 +36,7 @@ model Account {
   password             String?
   learningSubjectGroup String?       @map("learning_subject_group")
   extraRoles           ProfileRole[]
+  sessions             Session[]
 
   @@map("accounts")
 }
@@ -58,4 +59,18 @@ model LoginAttempt {
 
   @@index([key, createdAt])
   @@map("login_attempts")
+}
+
+// session ที่ login อยู่: cookie เก็บ token สุ่ม ตารางเก็บแค่ SHA-256 ของ token (DB รั่วก็เอาไปสวม session ไม่ได้)
+// แก้ข้อมูลบัญชีแล้วลบแถวของบัญชีนั้นทิ้ง ผู้ใช้หลุดทันที (ดู revokeSessions ใน src/lib/auth/session.ts)
+model Session {
+  tokenHash String   @id @map("token_hash")
+  accountId String   @map("account_id") @db.Uuid
+  role      AppRole
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("sessions")
 }

@@ -1,4 +1,5 @@
 import { prisma } from "@/src/lib/prisma";
+import { revokeSessions } from "@/src/lib/auth/session";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { decryptCitizenId, encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
@@ -89,7 +90,6 @@ export async function createAcademic(input: unknown): Promise<AcademicResult> {
 // { id, citizen_id, name_prefix, first_name, last_name, password? }
 // ครูที่เป็นฝ่ายวัดผล: แก้ชื่อ/เลขบัตรของบัญชีครูคนเดียวกัน แต่เปลี่ยนรหัสผ่านที่นี่ไม่ได้ (รีเซ็ตที่หน้ารายชื่อครู)
 // password ว่าง = ไม่เปลี่ยน
-// shortcut: cookie session ที่ออกไปแล้วยังใช้ได้จนหมดอายุ (7 วัน), ถ้าต้องให้หลุดทันทีต้องเก็บ session ใน DB
 export async function updateAcademic(input: unknown): Promise<AcademicResult> {
   const denied = await requireAdmin(WHAT);
   if (denied) return denied;
@@ -111,7 +111,10 @@ export async function updateAcademic(input: unknown): Promise<AcademicResult> {
             where: { id, role: "academic" },
             data: { ...profile, password: await hashPassword(newPassword) },
           });
-    if (count === 1) return { ok: true };
+    if (count === 1) {
+      await revokeSessions(id);
+      return { ok: true };
+    }
     return newPassword === null ? fail(404, NOT_FOUND) : fail(400, "ครูที่เป็นฝ่ายวัดผลเปลี่ยนรหัสผ่านที่นี่ไม่ได้");
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -129,7 +132,10 @@ export async function removeAcademic(id: unknown): Promise<AcademicResult> {
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
   const extra = await prisma.profileRole.deleteMany({ where: { profileId: checked, role: "academic" } });
-  if (extra.count === 1) return { ok: true };
+  if (extra.count === 1) {
+    await revokeSessions(checked);
+    return { ok: true };
+  }
   const account = await prisma.account.deleteMany({ where: { id: checked, role: "academic", extraRoles: { none: {} } } });
   return account.count === 1 ? { ok: true } : fail(404, NOT_FOUND);
 }

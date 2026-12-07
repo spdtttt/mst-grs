@@ -1,4 +1,5 @@
 import { prisma } from "@/src/lib/prisma";
+import { revokeSessions } from "@/src/lib/auth/session";
 import { decryptCitizenId, encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
@@ -92,7 +93,9 @@ export async function updateStudent(input: unknown): Promise<StudentResult> {
 
   try {
     const { count } = await prisma.account.updateMany({ where: { id, role: "student" }, data: student });
-    return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+    if (count !== 1) return fail(404, NOT_FOUND);
+    await revokeSessions(id);
+    return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
     throw e;

@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/src/lib/auth/session";
+import { getCurrentUser, revokeSessions } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
@@ -110,7 +110,9 @@ export async function updateManager(input: unknown): Promise<ManagerResult> {
 
   try {
     const { count } = await prisma.account.updateMany({ where: { id, role: "manager" }, data: profile });
-    return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+    if (count !== 1) return fail(404, NOT_FOUND);
+    await revokeSessions(id);
+    return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
     throw e;
@@ -118,7 +120,6 @@ export async function updateManager(input: unknown): Promise<ManagerResult> {
 }
 
 // { id, password }: ตั้งรหัสผ่านใหม่ทับของเดิม
-// shortcut: cookie session ที่ออกไปแล้วยังใช้ได้จนหมดอายุ (7 วัน), ถ้าต้องให้หลุดทันทีต้องเก็บ session ใน DB
 export async function setManagerPassword(input: unknown): Promise<ManagerResult> {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -133,10 +134,12 @@ export async function setManagerPassword(input: unknown): Promise<ManagerResult>
     where: { id, role: "manager" },
     data: { password: await hashPassword(password) },
   });
-  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  if (count !== 1) return fail(404, NOT_FOUND);
+  await revokeSessions(id);
+  return { ok: true };
 }
 
-// ลบบัญชีทันที: getCurrentUser โหลดบัญชีจาก DB ทุก request ผู้บริหารที่ login ค้างอยู่จึงหลุดทันที
+// ลบบัญชีทันที: getCurrentUser โหลดบัญชีจาก DB ทุก request ผู้บริหารที่ login ค้างอยู่จึงหลุดทันที (session ถูกลบตาม cascade)
 export async function deleteManager(id: unknown): Promise<ManagerResult> {
   const denied = await requireAdmin();
   if (denied) return denied;
