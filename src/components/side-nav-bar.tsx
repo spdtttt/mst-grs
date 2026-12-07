@@ -56,7 +56,6 @@ const MENUS: Record<Role, NavItem[]> = {
     { label: "รายชื่อคุณครู", href: "/admin/teachers", icon: IoPeople },
     { label: "รายชื่อฝ่ายวัดผล", href: "/admin/academics", icon: IoPeople },
     { label: "รายชิ่อผู้บริหาร", href: "/admin/managers", icon: IoPeople },
-    { label: "จัดการนักเรียนใหม่", href: "/admin/manage-student", icon: MdManageAccounts },
     { label: "นำเข้าข้อมูล", href: "/admin/import", icon: LuImport },
     { label: "ตั้งค่าระบบ", href: "/admin/setting", icon: IoIosSettings },
   ],
