@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { prisma } from "@/src/lib/prisma";
 import { createSession } from "@/src/lib/auth/session";
 import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
@@ -55,7 +56,19 @@ async function checkPassword(role: Role, identifier: string, password: string): 
   return ok ? account : null;
 }
 
-export type SignInResult = { ok: true; role: Role } | { ok: false; status: 400 | 401; message: string };
+// login ผิดได้ 5 ครั้งใน 10 นาที ต่อคู่ IP + บัญชีที่พิมพ์: คนอื่นที่ใช้ IP เดียวกัน (NAT ของโรงเรียน) ไม่โดนล็อกไปด้วย
+const MAX_FAILED = 5;
+const WINDOW_MS = 10 * 60 * 1000;
+
+// IP จาก x-forwarded-for เชื่อได้เพราะ Vercel เขียนทับเอง: ถ้าย้ายไป host อื่นต้องเช็คว่า proxy ทำแบบเดียวกัน
+// เลขบัตรแปลงเป็นรูปเดียวกับตอนค้นบัญชี ใส่ขีดหรือเว้นวรรคเลี่ยงตัวนับไม่ได้ และ HMAC ทั้งก้อนเพื่อไม่เก็บเลขบัตรกับ IP ตรงๆ
+async function attemptKey(role: Role, id: string): Promise<string> {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const who = role === "student" || role === "manager" ? id : (normalizeCitizenId(id, false) ?? id);
+  return hashCitizenId(`${ip}|${who}`);
+}
+
+export type SignInResult = { ok: true; role: Role } | { ok: false; status: 400 | 401 | 429; message: string };
 
 // ตรวจข้อมูลเข้าสู่ระบบแล้วตั้ง cookie session: ใช้ร่วมกันทั้ง Server Action ของหน้า login และ POST /api/sign-in
 // รับ unknown เพราะค่ามาจาก FormData หรือ JSON ที่ผู้ใช้ส่งมา
@@ -67,10 +80,24 @@ export async function signIn(role: unknown, identifier: unknown, password: unkno
   if (!id || !password || id.length > 64 || password.length > 128)
     return { ok: false, status: 400, message: "ข้อมูลไม่ครบ" };
 
-  // shortcut: ยังไม่จำกัดจำนวนครั้งที่ login ผิด ทำให้เดารหัสผ่านซ้ำๆ ได้, เพิ่ม rate limit ก่อนเปิดใช้จริง
+  // บันทึกก่อนตรวจรหัสผ่านแล้วค่อยนับ: ยิงพร้อมกันหลายคำขอจะเห็นแถวของกันและกัน ไม่หลุดผ่านไปทั้งหมด
+  const attempt = await prisma.loginAttempt.create({ data: { key: await attemptKey(role, id) }, select: { id: true, key: true } });
+  const since = new Date(Date.now() - WINDOW_MS);
+  const [recent] = await Promise.all([
+    prisma.loginAttempt.count({ where: { key: attempt.key, createdAt: { gte: since } } }),
+    prisma.loginAttempt.deleteMany({ where: { createdAt: { lt: since } } }),
+  ]);
+  if (recent > MAX_FAILED) {
+    // ไม่นับครั้งที่โดนล็อก: ล็อกปลดเองหลังครั้งที่ผิดครบ 10 นาที ไม่ยืดออกไปเรื่อยๆ ถ้ากดซ้ำ
+    await prisma.loginAttempt.delete({ where: { id: attempt.id } });
+    return { ok: false, status: 429, message: "เข้าสู่ระบบผิดหลายครั้ง กรุณาลองใหม่ในอีก 10 นาที" };
+  }
+
   const account = role === "student" ? await checkStudent(id, password) : await checkPassword(role, id, password);
   if (!account || !hasRole(account, role)) return { ok: false, status: 401, message: INVALID };
 
+  // เข้าได้แล้วล้างตัวนับของคู่ IP + บัญชีนี้: ต้องรู้รหัสผ่านจริงถึงมาถึงตรงนี้ได้
+  await prisma.loginAttempt.deleteMany({ where: { key: attempt.key } });
   await createSession(account.id, role);
   return { ok: true, role };
 }

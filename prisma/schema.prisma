@@ -49,3 +49,13 @@ model ProfileRole {
   @@id([profileId, role])
   @@map("profile_roles")
 }
+
+// login ที่ผิดใน 10 นาทีล่าสุด ใช้จำกัดจำนวนครั้ง (ดู src/lib/auth/sign-in.ts): key = HMAC ของ IP + บัญชีที่พิมพ์ ไม่เก็บเลขบัตรตรงๆ
+model LoginAttempt {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key       String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([key, createdAt])
+  @@map("login_attempts")
+}
