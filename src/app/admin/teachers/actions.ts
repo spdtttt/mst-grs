@@ -4,11 +4,12 @@ import { refresh } from "next/cache";
 import {
   createTeacher,
   deleteTeacher,
-  getTeacherCitizenId,
   resetTeacherPassword,
   updateTeacher,
   type TeacherResult,
+  NOT_FOUND,
 } from "@/src/lib/accounts/teachers";
+import { getCitizenId } from "@/src/lib/accounts/managers";
 
 export type TeacherState = { ok: boolean; message: string };
 
@@ -37,6 +38,6 @@ export async function deleteTeacherAction(id: unknown): Promise<TeacherState> {
 }
 
 export async function getTeacherCitizenIdAction(id: unknown): Promise<TeacherState & { citizenId?: string }> {
-  const result = await getTeacherCitizenId(id);
+  const result = await getCitizenId(id, { role: "teacher" }, NOT_FOUND);
   return result.ok ? { ok: true, message: "", citizenId: result.citizenId } : { ok: false, message: result.message };
 }

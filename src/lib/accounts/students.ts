@@ -1,13 +1,13 @@
 import { prisma } from "@/src/lib/prisma";
 import { revokeSessions } from "@/src/lib/auth/session";
-import { decryptCitizenId, encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
+import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 
 export type StudentResult = { ok: true } | Failure;
 
 const WHAT = "จัดการบัญชีนักเรียน";
-const NOT_FOUND = "ไม่พบบัญชีนักเรียนนี้ อาจถูกลบไปแล้ว";
+export const NOT_FOUND = "ไม่พบบัญชีนักเรียนนี้ อาจถูกลบไปแล้ว";
 const DUPLICATE = "รหัสนักเรียนหรือเลขประจำตัวประชาชนนี้มีในระบบแล้ว";
 
 type Student = {
@@ -110,19 +110,4 @@ export async function deleteStudent(id: unknown): Promise<StudentResult> {
   if (typeof checked !== "string") return checked;
   const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "student" } });
   return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
-}
-
-// เลขบัตรของนักเรียนคนเดียว ให้ฟอร์มแก้ไขแสดงค่าเดิม: ไม่ส่งเลขบัตรทั้งโรงเรียนไปกับตาราง
-export async function getStudentCitizenId(id: unknown): Promise<{ ok: true; citizenId: string } | Failure> {
-  const denied = await requireAdmin(WHAT);
-  if (denied) return denied;
-
-  const checked = checkId(id);
-  if (typeof checked !== "string") return checked;
-  const account = await prisma.account.findFirst({
-    where: { id: checked, role: "student" },
-    select: { citizenIdEncrypted: true },
-  });
-  if (!account) return fail(404, NOT_FOUND);
-  return { ok: true, citizenId: account.citizenIdEncrypted ? decryptCitizenId(account.citizenIdEncrypted) : "" };
 }

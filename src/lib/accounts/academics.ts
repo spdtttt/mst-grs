@@ -1,7 +1,7 @@
 import { prisma } from "@/src/lib/prisma";
 import { revokeSessions } from "@/src/lib/auth/session";
 import { hashPassword } from "@/src/lib/crypto/password";
-import { decryptCitizenId, encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
+import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkId, checkPassword, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -14,7 +14,7 @@ import type { Prisma } from "@/src/generated/prisma/client";
 export type AcademicResult = { ok: true } | Failure;
 
 const WHAT = "จัดการบัญชีฝ่ายวัดผล";
-const NOT_FOUND = "ไม่พบบัญชีฝ่ายวัดผลนี้ อาจถูกถอดออกไปแล้ว";
+export const NOT_FOUND = "ไม่พบบัญชีฝ่ายวัดผลนี้ อาจถูกถอดออกไปแล้ว";
 const DUPLICATE = "เลขประจำตัวประชาชนนี้มีในระบบแล้ว ถ้าเป็นครูให้เลือกจากครูในระบบแทน";
 
 // บัญชีที่เป็นฝ่ายวัดผล ไม่ว่าจะเป็น role หลักหรือ role เสริม
@@ -138,16 +138,4 @@ export async function removeAcademic(id: unknown): Promise<AcademicResult> {
   }
   const account = await prisma.account.deleteMany({ where: { id: checked, role: "academic", extraRoles: { none: {} } } });
   return account.count === 1 ? { ok: true } : fail(404, NOT_FOUND);
-}
-
-// เลขบัตรของคนเดียว ให้ฟอร์มแก้ไขแสดงค่าเดิม: ไม่ส่งเลขบัตรของทุกคนไปกับตาราง
-export async function getAcademicCitizenId(id: unknown): Promise<{ ok: true; citizenId: string } | Failure> {
-  const denied = await requireAdmin(WHAT);
-  if (denied) return denied;
-
-  const checked = checkId(id);
-  if (typeof checked !== "string") return checked;
-  const account = await prisma.account.findFirst({ where: { id: checked, ...IS_ACADEMIC }, select: { citizenIdEncrypted: true } });
-  if (!account) return fail(404, NOT_FOUND);
-  return { ok: true, citizenId: account.citizenIdEncrypted ? decryptCitizenId(account.citizenIdEncrypted) : "" };
 }

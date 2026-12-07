@@ -137,6 +137,8 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
           ) AS v(id, full_name, name_prefix, first_name, last_name, student_code, classroom,
                  roll_number, learning_subject_group, citizen_id_encrypted, citizen_id_hash)
           WHERE a."id" = v.id`,
+        // บัญชีที่ถูกเขียนทับหลุดจากระบบทันทีเหมือนแก้ผ่านฟอร์ม (เลขบัตรอาจเปลี่ยน ซึ่งเป็นรหัสผ่านของนักเรียน)
+        prisma.session.deleteMany({ where: { accountId: { in: updates.map((u) => u.id) } } }),
       ],
       // ค่าเริ่มต้น 5 วินาทีไม่พอกับไฟล์นักเรียนทั้งโรงเรียน: ให้เท่ากับเวลาสูงสุดของ function บน Vercel (300 วินาที)
       { timeout: 300_000 },

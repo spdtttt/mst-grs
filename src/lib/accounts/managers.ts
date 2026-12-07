@@ -3,6 +3,7 @@ import { prisma } from "@/src/lib/prisma";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
+import { decryptCitizenId } from "@/src/lib/crypto/citizen-id";
 
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 128;
@@ -148,4 +149,26 @@ export async function deleteManager(id: unknown): Promise<ManagerResult> {
   if (typeof checked !== "string") return checked;
   const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "manager" } });
   return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+}
+
+// เลขบัตรของคนเดียว ให้ฟอร์มแก้ไขแสดงค่าเดิม: ไม่ส่งเลขบัตรของทุกคนไปกับตาราง
+// scope: เงื่อนไขว่าเป็นบัญชีของหน้านั้นจริง (ฝ่ายวัดผลส่ง IS_ACADEMIC เพราะครูที่เป็นฝ่ายวัดผลมี role หลักเป็น teacher)
+// notFound: ข้อความของหน้านั้น (NOT_FOUND ของแต่ละไฟล์)
+export async function getCitizenId(
+  id: unknown,
+  scope: Prisma.AccountWhereInput,
+  notFound: string,
+): Promise<{ ok: true; citizenId: string } | Failure> {
+  const WHAT = "ดึงข้อมูลเลขบัตรประชาชน";
+  const denied = await requireAdmin(WHAT);
+  if (denied) return denied;
+
+  const checked = checkId(id);
+  if (typeof checked !== "string") return checked;
+  const account = await prisma.account.findFirst({
+    where: { id: checked, ...scope },
+    select: { citizenIdEncrypted: true },
+  });
+  if (!account) return fail(404, notFound);
+  return { ok: true, citizenId: account.citizenIdEncrypted ? decryptCitizenId(account.citizenIdEncrypted) : "" };
 }

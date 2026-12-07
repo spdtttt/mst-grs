@@ -4,11 +4,13 @@ import { refresh } from "next/cache";
 import {
   addAcademicTeacher,
   createAcademic,
-  getAcademicCitizenId,
   removeAcademic,
   updateAcademic,
   type AcademicResult,
+  IS_ACADEMIC,
+  NOT_FOUND,
 } from "@/src/lib/accounts/academics";
+import { getCitizenId } from "@/src/lib/accounts/managers";
 
 export type AcademicState = { ok: boolean; message: string };
 
@@ -37,6 +39,6 @@ export async function removeAcademicAction(id: unknown): Promise<AcademicState> 
 }
 
 export async function getAcademicCitizenIdAction(id: unknown): Promise<AcademicState & { citizenId?: string }> {
-  const result = await getAcademicCitizenId(id);
+  const result = await getCitizenId(id, IS_ACADEMIC, NOT_FOUND);
   return result.ok ? { ok: true, message: "", citizenId: result.citizenId } : { ok: false, message: result.message };
 }

@@ -2,9 +2,7 @@ import { prisma } from "@/src/lib/prisma";
 import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
-
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 128;
+import { checkPassword } from "@/src/lib/accounts/managers";
 
 // ข้อความเดียวทุกกรณีที่ยืนยันตัวตนไม่ผ่าน: ไม่บอกว่าเลขบัตรมีในระบบไหม หรือชื่อช่องไหนผิด
 const MISMATCH = "ข้อมูลไม่ตรงกับในระบบ กรุณาตรวจสอบอีกครั้ง";
@@ -25,9 +23,9 @@ export async function registerTeacher(input: unknown): Promise<RegisterResult> {
     typeof lastName !== "string" || typeof password !== "string"
   )
     return result(400, "ข้อมูลไม่ครบ");
-  if (password.length < MIN_PASSWORD) return result(400, `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD} ตัวอักษร`);
-  // จำกัดความยาวก่อนส่งให้ scrypt: กันคนส่งข้อความยาวมากๆ ให้ server ทำงานหนัก
-  if (password.length > MAX_PASSWORD) return result(400, `รหัสผ่านยาวได้ไม่เกิน ${MAX_PASSWORD} ตัวอักษร`);
+  // กฎความยาวเดียวกับรหัสผ่านที่ admin ตั้งให้ (ฝ่ายวัดผล, ผู้บริหาร)
+  const checked = checkPassword(password);
+  if (typeof checked !== "string") return result(400, checked.message);
   // ไม่ตรวจ check digit: เลขของครูบางคนในไฟล์นำเข้าไม่ผ่าน check digit (ดู parseTeacher)
   const id = normalizeCitizenId(citizenId, false);
   if (!id) return result(400, "เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก");

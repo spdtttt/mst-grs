@@ -52,10 +52,14 @@ function parseStudent(cell: (h: string) => string, pos: RowPosition): AccountRow
   const firstName = cleanThai(cell("ชื่อ"));
   const lastName = cleanThai(cell("นามสกุล"));
   // "ม.6/9" -> "6/9"
-  const classroom = cleanThai(cell("ชั้น/ห้อง")).replace(/^ม\.?\s*/, "");
+  const rawClassroom = cleanThai(cell("ชั้น/ห้อง")).replace(/^ม\.?\s*/, "");
   const rollNumber = Number(cell("เลขที่").trim());
-  if (!studentCode || !namePrefix || !firstName || !lastName || !classroom) return "ข้อมูลไม่ครบ";
-  if (!Number.isInteger(rollNumber) || rollNumber <= 0) return "เลขที่ไม่ถูกต้อง";
+  if (!studentCode || !namePrefix || !firstName || !lastName || !rawClassroom) return "ข้อมูลไม่ครบ";
+  // ช่วงเดียวกับฟอร์มแก้ไข (checkStudent ใน students.ts): ชั้น 1-6 ห้อง 1-10 เลขที่ 1-999 ไม่งั้นแก้นักเรียนคนนี้ผ่านฟอร์มไม่ได้
+  const [, grade, room] = rawClassroom.match(/^(\d+)\s*\/\s*(\d+)$/) ?? [];
+  const classroom = `${Number(grade)}/${Number(room)}`;
+  if (!/^[1-6]\/([1-9]|10)$/.test(classroom)) return "ชั้น/ห้องต้องเป็น ม.1-6 ห้อง 1-10 เช่น ม.6/9";
+  if (!Number.isInteger(rollNumber) || rollNumber < 1 || rollNumber > 999) return "เลขที่ต้องเป็นตัวเลข 1-999";
   return {
     ...pos, citizenId, namePrefix, firstName, lastName,
     fullName: `${namePrefix}${firstName} ${lastName}`,
