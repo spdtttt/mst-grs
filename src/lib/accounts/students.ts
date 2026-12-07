@@ -3,6 +3,7 @@ import { revokeSessions } from "@/src/lib/auth/session";
 import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { CLEAR_STUDENTS_CONFIRM } from "@/src/lib/domain";
 
 export type StudentResult = { ok: true } | Failure;
 
@@ -110,4 +111,15 @@ export async function deleteStudent(id: unknown): Promise<StudentResult> {
   if (typeof checked !== "string") return checked;
   const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "student" } });
   return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+}
+
+// ขึ้นปีการศึกษาใหม่: ลบบัญชีนักเรียนทั้งหมดแล้ว admin นำเข้าไฟล์รายชื่อใหม่ (session ของนักเรียนถูกลบตาม cascade)
+// confirm ต้องตรงกับที่ admin พิมพ์ในหน้าจอ: กันการเรียกโดยไม่ตั้งใจ (เช่นบั๊กฝั่ง client) ไม่ใช่เรื่องสิทธิ์ (requireAdmin เช็คแล้ว)
+export async function deleteAllStudents(confirm: unknown): Promise<{ ok: true; count: number } | Failure> {
+  const denied = await requireAdmin(WHAT);
+  if (denied) return denied;
+  if (confirm !== CLEAR_STUDENTS_CONFIRM) return fail(400, `กรุณาพิมพ์ "${CLEAR_STUDENTS_CONFIRM}" เพื่อยืนยัน`);
+
+  const { count } = await prisma.account.deleteMany({ where: { role: "student" } });
+  return { ok: true, count };
 }

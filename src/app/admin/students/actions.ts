@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import {
   createStudent,
+  deleteAllStudents,
   deleteStudent,
   updateStudent,
   type StudentResult,
@@ -35,4 +36,11 @@ export async function deleteStudentAction(id: unknown): Promise<StudentState> {
 export async function getStudentCitizenIdAction(id: unknown): Promise<StudentState & { citizenId?: string }> {
   const result = await getCitizenId(id, { role: "student" }, NOT_FOUND);
   return result.ok ? { ok: true, message: "", citizenId: result.citizenId } : { ok: false, message: result.message };
+}
+
+export async function deleteAllStudentsAction(confirm: unknown): Promise<StudentState> {
+  const result = await deleteAllStudents(confirm);
+  if (!result.ok) return { ok: false, message: result.message };
+  refresh();
+  return { ok: true, message: `ลบนักเรียน ${result.count} คนแล้ว นำเข้าไฟล์รายชื่อปีการศึกษาใหม่ได้เลย` };
 }

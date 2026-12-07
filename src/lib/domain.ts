@@ -30,3 +30,6 @@ export const ROLE_LANDING: Record<Role, string> = {
     admin: "/admin/students",
     manager: "/manager/overview",
 };
+
+// ข้อความที่ admin ต้องพิมพ์ก่อนล้างนักเรียนทั้งหมด: ใช้ทั้งหน้าจอและ server (deleteAllStudents) ให้ตรงกัน
+export const CLEAR_STUDENTS_CONFIRM = "ล้างข้อมูลนักเรียน";

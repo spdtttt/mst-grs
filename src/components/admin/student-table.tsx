@@ -2,6 +2,7 @@
 import { useState, type SubmitEvent } from "react";
 import Swal from "sweetalert2";
 import {
+  deleteAllStudentsAction,
   deleteStudentAction,
   getStudentCitizenIdAction,
   updateStudentAction,
@@ -15,6 +16,7 @@ import {
   StudentFields,
   type StudentValues,
 } from "@/src/components/admin/student-form";
+import { CLEAR_STUDENTS_CONFIRM } from "@/src/lib/domain";
 
 export type StudentRowData = {
   id: string;
@@ -42,6 +44,50 @@ const line = "flex min-h-8.5 items-center";
 function splitClassroom(classroom: string | null): [string, string] {
   const [grade = "", room = ""] = (classroom ?? "").split("/");
   return [grade, room];
+}
+
+// ขึ้นปีการศึกษาใหม่: ลบนักเรียนทั้งหมดแล้วค่อยนำเข้าไฟล์รายชื่อใหม่
+// ลบแล้วกู้คืนไม่ได้: ต้องพิมพ์ข้อความยืนยันให้ตรงก่อน (server เช็คข้อความเดียวกันอีกรอบ)
+export function ClearStudentsButton({ count }: { count: number }): React.JSX.Element {
+  const [pending, setPending] = useState(false);
+
+  async function clearAll(): Promise<void> {
+    const { isConfirmed, value } = await Swal.fire({
+      icon: "warning",
+      title: "ล้างข้อมูลนักเรียนทั้งหมด?",
+      html: `นักเรียนทั้ง <b>${count} คน</b> จะถูกลบและเข้าสู่ระบบไม่ได้อีก กู้คืนไม่ได้<br>พิมพ์ <b>${CLEAR_STUDENTS_CONFIRM}</b> เพื่อยืนยัน`,
+      input: "text",
+      inputPlaceholder: CLEAR_STUDENTS_CONFIRM,
+      inputValidator: (v) => (v === CLEAR_STUDENTS_CONFIRM ? null : `พิมพ์ "${CLEAR_STUDENTS_CONFIRM}" ให้ตรง`),
+      showCancelButton: true,
+      confirmButtonText: "ลบนักเรียนทั้งหมด",
+      cancelButtonText: "ยกเลิก",
+      confirmButtonColor: "var(--color-red-600)",
+      reverseButtons: true,
+      focusCancel: true,
+    });
+    if (!isConfirmed) return;
+    setPending(true);
+    try {
+      const result = await deleteAllStudentsAction(value);
+      await Swal.fire({ icon: result.ok ? "success" : "error", text: result.message });
+    } catch {
+      await Swal.fire({ icon: "error", text: "ล้างข้อมูลไม่สำเร็จ กรุณาลองใหม่" });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={clearAll}
+      disabled={pending}
+      className={`${actionButton} border border-red-600 text-red-600 hover:bg-red-50`}
+    >
+      {pending ? "กำลังล้างข้อมูล..." : "ล้างข้อมูลนักเรียน"}
+    </button>
+  );
 }
 
 export function StudentTable({ students }: { students: StudentRowData[] }): React.JSX.Element {

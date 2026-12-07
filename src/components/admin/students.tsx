@@ -4,7 +4,7 @@ import { prisma } from "@/src/lib/prisma";
 import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { StudentForm } from "@/src/components/admin/student-form";
 import { AccountImport } from "@/src/components/admin/account-import";
-import { StudentTable } from "@/src/components/admin/student-table";
+import { ClearStudentsButton, StudentTable } from "@/src/components/admin/student-table";
 
 // "6/10" -> [6, 10]: เรียงเป็นตัวเลข เพราะ string "1/10" มาก่อน "1/2"
 function classroomKey(classroom: string | null): number[] {
@@ -29,9 +29,12 @@ async function StudentList(): Promise<React.JSX.Element> {
 
   return (
     <div className="bg-white">
-      <h2 className="text-ink px-6 pt-6 pb-4 text-lg font-medium">
-        นักเรียนทั้งหมด <span className="text-muted text-sm">({students.length} คน)</span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-4">
+        <h2 className="text-ink text-lg font-medium">
+          นักเรียนทั้งหมด <span className="text-muted text-sm">({students.length} คน)</span>
+        </h2>
+        {students.length > 0 && <ClearStudentsButton count={students.length} />}
+      </div>
       {students.length === 0 ? (
         <p className="text-muted px-6 pb-6 text-sm">ยังไม่มีนักเรียน เพิ่มได้จากฟอร์มหรือนำเข้าไฟล์ด้านบน</p>
       ) : (
