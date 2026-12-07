@@ -2,7 +2,13 @@ import * as XLSX from "xlsx";
 import { getCurrentUser } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { encryptCitizenId, hashCitizenId } from "@/src/lib/crypto/citizen-id";
-import { IMPORT_HEADERS, parseAccountRows, type ImportRole, type RowError } from "@/src/lib/accounts/parse-rows";
+import {
+  IMPORT_HEADERS,
+  parseAccountRows,
+  type ImportRole,
+  type RowError,
+  type SheetRow,
+} from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -38,8 +44,28 @@ function readFile(buf: Buffer, ext: string): Sheet[] | null {
   }
 }
 
-function errorResponse(status: number, message: string, errors?: RowError[]): Response {
+export function errorResponse(status: number, message: string, errors?: RowError[]): Response {
   return Response.json({ message, ...(errors && { errors }) }, { status });
+}
+
+// อ่านไฟล์จาก multipart/form-data ช่อง file (.csv .xlsx .xls) แล้วรวมทุก sheet เป็นแถวเดียวกัน
+// คืน Response ถ้าไฟล์ใช้ไม่ได้ (ผิดชนิด ใหญ่เกิน อ่านไม่ได้ ไม่มีข้อมูล หรือคอลัมน์ไม่ครบ): ใช้ร่วมกับการนำเข้าผลการเรียน
+export async function readImportRows(request: Request, headers: string[]): Promise<Response | SheetRow[]> {
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File)) return errorResponse(400, "ไม่พบไฟล์");
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!["csv", "xlsx", "xls"].includes(ext)) return errorResponse(400, "รองรับเฉพาะไฟล์ .csv .xlsx .xls");
+  if (file.size > MAX_FILE_BYTES) return errorResponse(400, "ไฟล์ใหญ่เกิน 4 MB");
+
+  const sheets = readFile(Buffer.from(await file.arrayBuffer()), ext)?.filter((s) => s.rows.length > 0);
+  if (!sheets) return errorResponse(400, "อ่านไฟล์ไม่ได้");
+  if (sheets.length === 0) return errorResponse(400, "ไฟล์ไม่มีข้อมูล");
+  for (const s of sheets) {
+    const missing = headers.filter((h) => !(h in s.rows[0]));
+    if (missing.length > 0) return errorResponse(400, `sheet "${s.name}" ไม่พบคอลัมน์: ${missing.join(", ")}`);
+  }
+  return sheets.flatMap((s) => s.rows.map((cells, i) => ({ sheet: s.name, row: i + 2, cells })));
 }
 
 // รับ multipart/form-data ช่อง file (.csv .xlsx .xls)
@@ -49,21 +75,8 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
   if (!user) return errorResponse(401, "กรุณาเข้าสู่ระบบ");
   if (user.role !== "admin") return errorResponse(403, "ไม่มีสิทธิ์นำเข้าข้อมูลผู้ใช้");
 
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (!(file instanceof File)) return errorResponse(400, "ไม่พบไฟล์");
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (!["csv", "xlsx", "xls"].includes(ext)) return errorResponse(400, "รองรับเฉพาะไฟล์ .csv .xlsx .xls");
-  if (file.size > MAX_FILE_BYTES) return errorResponse(400, "ไฟล์ใหญ่เกิน 50 MB");
-
-  const sheets = readFile(Buffer.from(await file.arrayBuffer()), ext)?.filter((s) => s.rows.length > 0);
-  if (!sheets) return errorResponse(400, "อ่านไฟล์ไม่ได้");
-  if (sheets.length === 0) return errorResponse(400, "ไฟล์ไม่มีข้อมูล");
-  for (const s of sheets) {
-    const missing = IMPORT_HEADERS[role].filter((h) => !(h in s.rows[0]));
-    if (missing.length > 0) return errorResponse(400, `sheet "${s.name}" ไม่พบคอลัมน์: ${missing.join(", ")}`);
-  }
-  const rows = sheets.flatMap((s) => s.rows.map((cells, i) => ({ sheet: s.name, row: i + 2, cells })));
+  const rows = await readImportRows(request, IMPORT_HEADERS[role]);
+  if (rows instanceof Response) return rows;
 
   const { accounts, errors } = parseAccountRows(role, rows);
   if (errors.length > 0) return errorResponse(400, "ข้อมูลในไฟล์ไม่ถูกต้อง", errors);

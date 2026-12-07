@@ -4,24 +4,40 @@ import { useRouter } from "next/navigation";
 
 type RowError = { sheet: string; row: number; message: string };
 type Result = { ok: boolean; message: string; errors?: RowError[] };
+type Counts = { created: number; overwritten: number; skipped: number };
 
 const MAX_SHOWN_ERRORS = 50;
 
-// ข้อความที่ต่างกันของแต่ละ role (ตรงกับ ImportRole ใน parse-rows.ts)
+// ข้อความที่ต่างกันของแต่ละ role (ตรงกับ ImportRole ใน parse-rows.ts) และไฟล์ผลการเรียนคงค้าง (grade)
 const TEXT = {
   student: {
     who: "นักเรียน",
+    file: "ไฟล์รายชื่อนักเรียน",
+    url: "/api/create-account/student",
     sheets: "แยก sheet ตามระดับชั้นได้",
-    match: "เลขประจำตัวประชาชนหรือรหัสนักเรียนตรงกัน",
+    rule: "นักเรียนที่มีในระบบแล้ว (เลขประจำตัวประชาชนหรือรหัสนักเรียนตรงกัน) จะถูกเขียนทับ",
+    done: (b: Counts) => `เพิ่มใหม่ ${b.created} คน เขียนทับ ${b.overwritten} คน`,
   },
   teacher: {
     who: "ครู",
+    file: "ไฟล์รายชื่อครู",
+    url: "/api/create-account/teacher",
     sheets: "หลาย sheet ได้",
-    match: "เลขประจำตัวประชาชนตรงกัน รหัสผ่านที่ตั้งไว้ไม่เปลี่ยน",
+    rule: "ครูที่มีในระบบแล้ว (เลขประจำตัวประชาชนตรงกัน รหัสผ่านที่ตั้งไว้ไม่เปลี่ยน) จะถูกเขียนทับ",
+    done: (b: Counts) => `เพิ่มใหม่ ${b.created} คน เขียนทับ ${b.overwritten} คน`,
+  },
+  grade: {
+    who: "ผลการเรียนคงค้าง",
+    file: "ไฟล์ผลการเรียนคงค้าง",
+    url: "/api/grade-records",
+    sheets: "หลาย sheet ได้",
+    rule: "รายการที่มีในระบบแล้ว (นักเรียน วิชา ปีการศึกษา ภาคเรียนเดียวกัน) จะถูกข้าม ไม่เขียนทับ",
+    done: (b: Counts) => `เพิ่มใหม่ ${b.created} รายการ ข้ามรายการที่มีอยู่แล้ว ${b.skipped} รายการ`,
   },
 };
 
 // นำเข้าบัญชีจากไฟล์ผ่าน POST /api/create-account/<role> (สิทธิ์ admin เช็คใน importAccounts)
+// หรือผลการเรียนคงค้างผ่าน POST /api/grade-records (เช็คใน importGradeRecords)
 // headers: คอลัมน์ที่ไฟล์ต้องมี ส่งมาจาก server เพราะ parse-rows.ts ลาก node:crypto มาด้วย import ใน client ไม่ได้
 export function AccountImport({ role, headers }: { role: keyof typeof TEXT; headers: string[] }): React.JSX.Element {
   const text = TEXT[role];
@@ -35,10 +51,10 @@ export function AccountImport({ role, headers }: { role: keyof typeof TEXT; head
     setPending(true);
     setResult(null);
     try {
-      const res = await fetch(`/api/create-account/${role}`, { method: "POST", body: new FormData(form) });
+      const res = await fetch(text.url, { method: "POST", body: new FormData(form) });
       const body = await res.json().catch(() => ({ message: "เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง" }));
       if (res.ok) {
-        setResult({ ok: true, message: `นำเข้าแล้ว: เพิ่มใหม่ ${body.created} คน เขียนทับ ${body.overwritten} คน` });
+        setResult({ ok: true, message: `นำเข้าแล้ว: ${text.done(body)}` });
         form.reset();
         // ให้ตารางรายชื่อโหลดใหม่
         router.refresh();
@@ -60,11 +76,11 @@ export function AccountImport({ role, headers }: { role: keyof typeof TEXT; head
       <p className="text-secondary text-sm">
         รองรับ .csv .xlsx .xls ({text.sheets}) คอลัมน์ที่ต้องมี: {headers.join(", ")}
         <br />
-        {text.who}ที่มีในระบบแล้ว ({text.match}) จะถูกเขียนทับ ถ้ามีแถวผิดจะไม่บันทึกทั้งไฟล์
+        {text.rule} ถ้ามีแถวผิดจะไม่บันทึกทั้งไฟล์
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor={`${role}-import-file`} className="sr-only">ไฟล์รายชื่อ{text.who}</label>
+        <label htmlFor={`${role}-import-file`} className="sr-only">{text.file}</label>
         <input
           id={`${role}-import-file`}
           type="file"

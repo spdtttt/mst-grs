@@ -1,0 +1,91 @@
+import { prisma } from "@/src/lib/prisma";
+import { getCurrentUser } from "@/src/lib/auth/session";
+import { cleanThai, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
+import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
+import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import type { Prisma } from "@/src/generated/prisma/client";
+
+// คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
+export const GRADE_HEADERS = [
+  "รหัสวิชา", "ชื่อวิชา", "หน่วยกิต", "ชั้น/ห้อง", "ครูผู้สอน", "เลขประจำตัว", "ชื่อ-นามสกุล", "เลขที่",
+  "ปีการศึกษา", "ภาคเรียนที่", "ผลการเรียน",
+];
+
+// ผลการเรียนที่นับเป็นคงค้าง: ไฟล์ส่ง 0 มาเป็นตัวเลข
+const GRADES = ["0", "ร", "มส", "มผ"];
+
+type GradeRow = Prisma.GradeRecordCreateManyInput;
+
+// "1.ชื่อ1 นามสกุล1 2.ชื่อ2 นามสกุล2" -> ["ชื่อ1 นามสกุล1", "ชื่อ2 นามสกุล2"]
+// แยกที่เลขลำดับ "1." "2." ไม่ใช่ช่องว่าง (ชื่อกับนามสกุลมีช่องว่างคั่น) รับแบบมีจุลภาคคั่นด้วย
+export function splitTeachers(value: string): string[] {
+  return value
+    .split(/\d+\s*\./)
+    .map((t) => cleanThai(t.replace(/,/g, " ")))
+    .filter(Boolean);
+}
+
+function parseRow(cell: (h: string) => string): GradeRow | string {
+  const subjectCode = cell("รหัสวิชา").trim();
+  const subjectName = cleanThai(cell("ชื่อวิชา"));
+  const credit = cell("หน่วยกิต").trim();
+  // "ม.3/2" -> "3/2" แบบเดียวกับ classroom ของนักเรียน (ไฟล์มีห้อง 0 ด้วย จึงไม่ตรวจช่วงห้อง)
+  const classroom = cleanThai(cell("ชั้น/ห้อง")).replace(/^ม\.?\s*/, "").replace(/\s*\/\s*/, "/");
+  const teachers = splitTeachers(cell("ครูผู้สอน"));
+  const studentCode = cell("เลขประจำตัว").trim();
+  const studentName = cleanThai(cell("ชื่อ-นามสกุล"));
+  const rollNumber = Number(cell("เลขที่").trim());
+  const year = cell("ปีการศึกษา").trim();
+  const semester = cell("ภาคเรียนที่").trim();
+  const originalGrade = cell("ผลการเรียน").trim();
+
+  if (!subjectCode || !subjectName || !credit || !classroom || !studentCode || !studentName) return "ข้อมูลไม่ครบ";
+  if (teachers.length === 0) return "ไม่มีครูผู้สอน";
+  if (!Number.isInteger(rollNumber) || rollNumber < 1 || rollNumber > 999) return "เลขที่ต้องเป็นตัวเลข 1-999";
+  if (!/^\d{4}$/.test(year)) return "ปีการศึกษาต้องเป็นตัวเลข 4 หลัก เช่น 2568";
+  if (!/^[1-3]$/.test(semester)) return "ภาคเรียนที่ต้องเป็น 1, 2 หรือ 3";
+  if (!GRADES.includes(originalGrade)) return `ผลการเรียนต้องเป็น ${GRADES.join(", ")}`;
+  return {
+    subjectCode, subjectName, credit, classroom, teachers, studentCode, studentName, rollNumber, year, semester,
+    originalGrade,
+  };
+}
+
+// ตรวจทุกแถว: มี error แถวเดียวก็ไม่บันทึกทั้งไฟล์ เหมือนนำเข้ารายชื่อ
+export function parseGradeRows(rows: SheetRow[]): { records: GradeRow[]; errors: RowError[] } {
+  const records: GradeRow[] = [];
+  const errors: RowError[] = [];
+  for (const { cells, ...pos } of rows) {
+    const result = parseRow((h) => String(cells[h] ?? ""));
+    if (typeof result === "string") errors.push({ ...pos, message: result });
+    else records.push(result);
+  }
+  return { records, errors };
+}
+
+// รับ multipart/form-data ช่อง file ตอบ { created, skipped } หรือ { message, errors } ถ้ามีแถวผิด (ไม่บันทึกอะไรเลย)
+// แถวที่มีอยู่แล้ว (นักเรียน + วิชา + ปี + ภาคเรียนเดียวกัน) ข้ามไป ห้ามเขียนทับ: ครูอาจแก้ผลการเรียนแถวนั้นไปแล้ว
+export async function importGradeRecords(request: Request): Promise<Response> {
+  const user = await getCurrentUser();
+  if (!user) return errorResponse(401, "กรุณาเข้าสู่ระบบ");
+  if (user.role !== "admin") return errorResponse(403, "ไม่มีสิทธิ์นำเข้าผลการเรียน");
+
+  const rows = await readImportRows(request, GRADE_HEADERS);
+  if (rows instanceof Response) return rows;
+  const { records, errors } = parseGradeRows(rows);
+  if (errors.length > 0) return errorResponse(400, "ข้อมูลในไฟล์ไม่ถูกต้อง", errors);
+
+  // skipDuplicates = ON CONFLICT DO NOTHING: แถวซ้ำในไฟล์เดียวกันก็ถูกข้ามด้วย
+  const { count } = await prisma.gradeRecord.createMany({ data: records, skipDuplicates: true });
+  return Response.json({ created: count, skipped: records.length - count });
+}
+
+export async function deleteGradeRecord(id: unknown): Promise<{ ok: true } | Failure> {
+  const denied = await requireAdmin("จัดการผลการเรียน");
+  if (denied) return denied;
+
+  const checked = checkId(id);
+  if (typeof checked !== "string") return checked;
+  const { count } = await prisma.gradeRecord.deleteMany({ where: { id: checked } });
+  return count === 1 ? { ok: true } : fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
+}
