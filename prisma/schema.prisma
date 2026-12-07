@@ -74,3 +74,42 @@ model Session {
   @@index([expiresAt])
   @@map("sessions")
 }
+
+// ขั้นตอนของรายการผลการเรียนคงค้างแต่ละแถว: แถวที่นำเข้ามาใหม่เริ่มที่ pending
+// ค่าตรงกับ Status ใน src/lib/domain.ts: แก้ที่หนึ่งต้องแก้อีกที่ด้วย
+enum Process {
+  pending
+  requested
+  assigned
+  submitted
+  teacher_approved
+  completed
+
+  @@map("process")
+}
+
+// รายการผลการเรียนคงค้าง (0, ร, มส, มผ) หนึ่งแถวต่อนักเรียนหนึ่งคนต่อหนึ่งวิชา นำเข้าจากไฟล์ของโรงเรียน
+// เก็บรหัส/ชื่อนักเรียนตามไฟล์ ไม่ผูก foreign key กับ accounts: ล้างนักเรียนตอนขึ้นปีการศึกษาใหม่แล้วประวัติยังอยู่
+// teachers เป็น array: คอลัมน์ "ครูผู้สอน" ในไฟล์มีได้หลายคน เช่น "1.นางปุณิกา พรหมมณี"
+model GradeRecord {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subjectCode   String   @map("subject_code")
+  subjectName   String   @map("subject_name")
+  credit        String
+  classroom     String
+  teachers      String[]
+  studentCode   String   @map("student_code")
+  studentName   String   @map("student_name")
+  rollNumber    Int      @map("roll_number")
+  year          String
+  semester      String
+  originalGrade String   @map("original_grade")
+  process       Process  @default(pending)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  // นักเรียนหนึ่งคนติดวิชาหนึ่งได้แถวเดียวต่อภาคเรียน: กันนำเข้าไฟล์ซ้ำแล้วรายการเบิ้ล
+  // นำเข้าซ้ำต้องข้ามแถวที่มีอยู่แล้ว ห้ามเขียนทับ (createMany skipDuplicates) เพราะครูอาจแก้ผลการเรียนแถวนั้นไปแล้ว
+  // ขึ้นต้นด้วย studentCode: ใช้แทน index สำหรับหน้านักเรียนที่ค้นรายการของตัวเองได้ด้วย
+  @@unique([studentCode, subjectCode, year, semester])
+  @@map("grade_records")
+}
