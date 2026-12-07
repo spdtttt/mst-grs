@@ -5,7 +5,7 @@ import { encryptCitizenId, hashCitizenId } from "@/src/lib/crypto/citizen-id";
 import { IMPORT_HEADERS, parseAccountRows, type ImportRole, type RowError } from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
 
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 // CSV จาก Excel ภาษาไทยอาจเป็น UTF-8 หรือ Windows-874 (TIS-620)
 function decodeCsv(buf: Buffer): string {
