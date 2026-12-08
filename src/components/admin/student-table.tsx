@@ -8,7 +8,8 @@ import {
   updateStudentAction,
   type StudentState,
 } from "@/src/app/admin/students/actions";
-import { ChoiceSelect, inputField } from "@/src/components/admin/prefix-select";
+import { ChoiceSelect } from "@/src/components/admin/prefix-select";
+import { Pagination, SearchInput, useUrlFilter } from "@/src/components/admin/url-filters";
 import {
   EMPTY_STUDENT,
   GRADE_OPTIONS,
@@ -28,9 +29,6 @@ export type StudentRowData = {
   classroom: string | null;
   rollNumber: number | null;
 };
-
-// shortcut: แสดงสูงสุด 200 แถวถ้าไม่ได้กรอง, ถ้าต้องดูทั้งหมดในหน้าเดียวค่อยทำแบ่งหน้า
-const MAX_ROWS = 200;
 
 const cellClass = "px-4 py-3";
 const actionButton =
@@ -90,21 +88,11 @@ export function ClearStudentsButton({ count }: { count: number }): React.JSX.Ele
   );
 }
 
-export function StudentTable({ students }: { students: StudentRowData[] }): React.JSX.Element {
-  const [grade, setGrade] = useState("");
-  const [room, setRoom] = useState("");
-  const [query, setQuery] = useState("");
-
-  const q = query.trim().toLowerCase();
-  const filtered = students.filter((s) => {
-    const [g, r] = splitClassroom(s.classroom);
-    return (
-      (!grade || g === grade) &&
-      (!room || r === room) &&
-      (!q || s.fullName.toLowerCase().includes(q) || (s.studentCode ?? "").toLowerCase().includes(q))
-    );
-  });
-  const shown = filtered.slice(0, MAX_ROWS);
+// students คือแถวของหน้านี้ที่ server กรองและแบ่งหน้ามาแล้ว (ตัวกรองอยู่ใน query string)
+export function StudentTable({
+  students, page, pages, total,
+}: { students: StudentRowData[]; page: number; pages: number; total: number }): React.JSX.Element {
+  const { get, set } = useUrlFilter();
 
   return (
     <>
@@ -114,28 +102,21 @@ export function StudentTable({ students }: { students: StudentRowData[] }): Reac
           clearable
           placeholder="ทุกชั้น"
           options={GRADE_OPTIONS}
-          value={grade}
-          onChange={setGrade}
+          value={get("grade")}
+          onChange={(v) => set("grade", v)}
         />
         <ChoiceSelect
           id="student-filter-room"
           clearable
           placeholder="ทุกห้อง"
           options={ROOM_OPTIONS}
-          value={room}
-          onChange={setRoom}
+          value={get("room")}
+          onChange={(v) => set("room", v)}
         />
-        <input
-          type="search"
-          aria-label="ค้นหาชื่อหรือรหัสนักเรียน"
-          placeholder="ค้นหาชื่อหรือรหัสนักเรียน"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={inputField}
-        />
+        <SearchInput label="ค้นหาชื่อหรือรหัสนักเรียน" />
       </div>
 
-      {filtered.length === 0 ? (
+      {students.length === 0 ? (
         <p className="text-muted px-6 pb-6 text-sm">ไม่พบนักเรียนที่ตรงกับตัวกรอง</p>
       ) : (
         <div className="overflow-x-auto">
@@ -151,7 +132,7 @@ export function StudentTable({ students }: { students: StudentRowData[] }): Reac
               </tr>
             </thead>
             <tbody className="divide-line text-ink divide-y max-md:mx-6 max-md:block max-md:border-t max-md:border-line">
-              {shown.map((s) => (
+              {students.map((s) => (
                 <StudentRow key={s.id} student={s} />
               ))}
             </tbody>
@@ -159,11 +140,7 @@ export function StudentTable({ students }: { students: StudentRowData[] }): Reac
         </div>
       )}
 
-      {filtered.length > MAX_ROWS && (
-        <p className="text-muted px-6 py-4 text-sm">
-          แสดง {MAX_ROWS} จาก {filtered.length} คน เลือกชั้น/ห้องหรือค้นหาเพื่อดูคนอื่น
-        </p>
-      )}
+      {total > 0 && <Pagination page={page} pages={pages} total={total} unit="คน" />}
     </>
   );
 }

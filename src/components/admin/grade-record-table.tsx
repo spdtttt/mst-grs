@@ -2,7 +2,8 @@
 import { useState } from "react";
 import Swal from "sweetalert2";
 import { deleteGradeRecordAction } from "@/src/app/admin/import/actions";
-import { ChoiceSelect, inputField, type Option } from "@/src/components/admin/prefix-select";
+import { ChoiceSelect, type Option } from "@/src/components/admin/prefix-select";
+import { Pagination, SearchInput, useUrlFilter } from "@/src/components/admin/url-filters";
 import type { Status } from "@/src/lib/domain";
 
 export type GradeRecordRowData = {
@@ -31,9 +32,6 @@ const PROCESS: Record<Status, { label: string; percent: number; bar: string }> =
   completed: { label: "เสร็จสิ้น", percent: 100, bar: "w-full" },
 };
 const PROCESS_OPTIONS: Option[] = Object.entries(PROCESS).map(([value, p]) => ({ value, label: p.label }));
-
-// shortcut: แสดงสูงสุด 200 แถวถ้าไม่ได้กรอง, ถ้าต้องดูทั้งหมดในหน้าเดียวค่อยทำแบ่งหน้า
-const MAX_ROWS = 200;
 
 const cellClass = "px-4 py-3";
 
@@ -125,28 +123,13 @@ function GradeRecordRow({ record }: { record: GradeRecordRowData }): React.JSX.E
   );
 }
 
-export function GradeRecordTable({ records }: { records: GradeRecordRowData[] }): React.JSX.Element {
-  const [term, setTerm] = useState("");
-  const [process, setProcess] = useState("");
-  const [query, setQuery] = useState("");
-
-  // ภาคเรียน/ปีการศึกษาที่มีในข้อมูล เช่น "2/2568" (records เรียงปีใหม่ก่อนมาจาก server แล้ว)
-  const termOptions = [...new Set(records.map((r) => `${r.semester}/${r.year}`))].map((t) => ({
-    value: t,
-    label: `ภาคเรียนที่ ${t}`,
-  }));
-
-  const q = query.trim().toLowerCase();
-  const filtered = records.filter(
-    (r) =>
-      (!term || `${r.semester}/${r.year}` === term) &&
-      (!process || r.process === process) &&
-      (!q ||
-        [r.subjectCode, r.subjectName, r.studentCode, r.studentName, ...r.teachers].some((v) =>
-          v.toLowerCase().includes(q),
-        )),
-  );
-  const shown = filtered.slice(0, MAX_ROWS);
+// records คือแถวของหน้านี้ที่ server กรองและแบ่งหน้ามาแล้ว (ตัวกรองอยู่ใน query string)
+// terms: ภาคเรียน/ปีการศึกษาที่มีในระบบ เช่น "2/2568" เรียงปีใหม่ก่อน
+export function GradeRecordTable({
+  records, terms, page, pages, total,
+}: { records: GradeRecordRowData[]; terms: string[]; page: number; pages: number; total: number }): React.JSX.Element {
+  const { get, set } = useUrlFilter();
+  const termOptions = terms.map((t) => ({ value: t, label: `ภาคเรียนที่ ${t}` }));
 
   return (
     <>
@@ -156,28 +139,21 @@ export function GradeRecordTable({ records }: { records: GradeRecordRowData[] })
           clearable
           placeholder="ทุกภาคเรียน"
           options={termOptions}
-          value={term}
-          onChange={setTerm}
+          value={get("term")}
+          onChange={(v) => set("term", v)}
         />
         <ChoiceSelect
           id="grade-filter-process"
           clearable
           placeholder="ทุกสถานะ"
           options={PROCESS_OPTIONS}
-          value={process}
-          onChange={setProcess}
+          value={get("process")}
+          onChange={(v) => set("process", v)}
         />
-        <input
-          type="search"
-          aria-label="ค้นหาวิชา นักเรียน หรือครูผู้สอน"
-          placeholder="ค้นหาวิชา นักเรียน หรือครูผู้สอน"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={inputField}
-        />
+        <SearchInput label="ค้นหาวิชา นักเรียน หรือครูผู้สอน" />
       </div>
 
-      {filtered.length === 0 ? (
+      {records.length === 0 ? (
         <p className="text-muted px-6 pb-6 text-sm">ไม่พบรายการที่ตรงกับตัวกรอง</p>
       ) : (
         <div className="overflow-x-auto">
@@ -194,7 +170,7 @@ export function GradeRecordTable({ records }: { records: GradeRecordRowData[] })
               </tr>
             </thead>
             <tbody className="divide-line text-ink divide-y">
-              {shown.map((r) => (
+              {records.map((r) => (
                 <GradeRecordRow key={r.id} record={r} />
               ))}
             </tbody>
@@ -202,11 +178,7 @@ export function GradeRecordTable({ records }: { records: GradeRecordRowData[] })
         </div>
       )}
 
-      {filtered.length > MAX_ROWS && (
-        <p className="text-muted px-6 py-4 text-sm">
-          แสดง {MAX_ROWS} จาก {filtered.length} รายการ เลือกตัวกรองหรือค้นหาเพื่อดูรายการอื่น
-        </p>
-      )}
+      {total > 0 && <Pagination page={page} pages={pages} total={total} unit="รายการ" />}
     </>
   );
 }

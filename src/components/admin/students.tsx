@@ -1,50 +1,57 @@
 import { Suspense } from "react";
-import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
+import { Prisma } from "@/src/generated/prisma/client";
+import { PAGE_SIZE, likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
 import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { StudentForm } from "@/src/components/admin/student-form";
 import { AccountImport } from "@/src/components/admin/account-import";
-import { ClearStudentsButton, StudentTable } from "@/src/components/admin/student-table";
-
-// "6/10" -> [6, 10]: เรียงเป็นตัวเลข เพราะ string "1/10" มาก่อน "1/2"
-function classroomKey(classroom: string | null): number[] {
-  return (classroom ?? "").split("/").map((n) => Number(n) || 0);
-}
+import { ClearStudentsButton, StudentTable, type StudentRowData } from "@/src/components/admin/student-table";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
-// โหลดทุกคนครั้งเดียว ตัวกรองชั้น/ห้อง/ค้นหาทำฝั่ง client (ไม่ส่งเลขบัตรไปด้วย)
-async function StudentList(): Promise<React.JSX.Element> {
-  const students = await prisma.account.findMany({
-    where: { role: "student" },
-    select: {
-      id: true, namePrefix: true, firstName: true, lastName: true, fullName: true,
-      studentCode: true, classroom: true, rollNumber: true,
-    },
-  });
-  students.sort((a, b) => {
-    const [ag = 0, ar = 0] = classroomKey(a.classroom);
-    const [bg = 0, br = 0] = classroomKey(b.classroom);
-    return ag - bg || ar - br || (a.rollNumber ?? 0) - (b.rollNumber ?? 0);
-  });
+// กรองชั้น/ห้อง/ค้นหาและแบ่งหน้าฝั่ง server จาก query string (ไม่ส่งเลขบัตรไปด้วย)
+// SQL ตรง: ต้องเรียงชั้น/ห้องเป็นตัวเลข ("1/10" ต่อจาก "1/9" ไม่ใช่ "1/1") ซึ่ง orderBy ของ Prisma ทำไม่ได้
+async function StudentList({ searchParams }: { searchParams: SearchParams }): Promise<React.JSX.Element> {
+  const sp = await searchParams;
+  const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
+  const where = Prisma.join(
+    [
+      Prisma.sql`role = 'student'`,
+      ...(grade ? [Prisma.sql`split_part(classroom, '/', 1) = ${grade}`] : []),
+      ...(room ? [Prisma.sql`split_part(classroom, '/', 2) = ${room}`] : []),
+      ...(q ? [Prisma.sql`(full_name ILIKE ${likePattern(q)} OR student_code ILIKE ${likePattern(q)})`] : []),
+    ],
+    " AND ",
+  );
+  const [count, [{ total }]] = await Promise.all([
+    prisma.account.count({ where: { role: "student" } }),
+    prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM accounts WHERE ${where}`,
+  ]);
+  const { page, pages, offset } = pageOf(sp, total);
+  const students = await prisma.$queryRaw<StudentRowData[]>`
+    SELECT id, name_prefix AS "namePrefix", first_name AS "firstName", last_name AS "lastName",
+           full_name AS "fullName", student_code AS "studentCode", classroom, roll_number AS "rollNumber"
+    FROM accounts WHERE ${where}
+    ORDER BY substring(classroom from '^([0-9]+)/')::int, substring(classroom from '/([0-9]+)$')::int, roll_number, student_code
+    LIMIT ${PAGE_SIZE} OFFSET ${offset}`;
 
   return (
     <div className="bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-4">
         <h2 className="text-ink text-lg font-medium">
-          นักเรียนทั้งหมด <span className="text-muted text-sm">({students.length} คน)</span>
+          นักเรียนทั้งหมด <span className="text-muted text-sm">({count} คน)</span>
         </h2>
-        {students.length > 0 && <ClearStudentsButton count={students.length} />}
+        {count > 0 && <ClearStudentsButton count={count} />}
       </div>
-      {students.length === 0 ? (
+      {count === 0 ? (
         <p className="text-muted px-6 pb-6 text-sm">ยังไม่มีนักเรียน เพิ่มได้จากฟอร์มหรือนำเข้าไฟล์ด้านบน</p>
       ) : (
-        <StudentTable students={students} />
+        <StudentTable students={students} page={page} pages={pages} total={total} />
       )}
     </div>
   );
 }
 
-export default function Students({ user }: { user: User }) {
+export default function Students({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>
@@ -58,7 +65,7 @@ export default function Students({ user }: { user: User }) {
       </section>
       <section className="mt-6">
         <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายชื่อ...</p>}>
-          <StudentList />
+          <StudentList searchParams={searchParams} />
         </Suspense>
       </section>
     </main>

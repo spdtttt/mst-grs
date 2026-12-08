@@ -1,37 +1,69 @@
 import { Suspense } from "react";
-import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
+import { Prisma } from "@/src/generated/prisma/client";
+import { PAGE_SIZE, likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
 import { GRADE_HEADERS } from "@/src/lib/grade-records";
 import { AccountImport } from "@/src/components/admin/account-import";
-import { GradeRecordTable } from "@/src/components/admin/grade-record-table";
+import { GradeRecordTable, type GradeRecordRowData } from "@/src/components/admin/grade-record-table";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
-// โหลดทุกรายการครั้งเดียว ตัวกรองและค้นหาทำฝั่ง client เหมือนหน้ารายชื่อนักเรียน
-async function GradeRecordList(): Promise<React.JSX.Element> {
-  const records = await prisma.gradeRecord.findMany({
-    select: {
-      id: true, subjectCode: true, subjectName: true, credit: true, classroom: true, teachers: true,
-      studentCode: true, studentName: true, rollNumber: true, year: true, semester: true, originalGrade: true,
-      process: true,
-    },
-    orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { studentCode: "asc" }],
-  });
+// กรองภาคเรียน/สถานะ/ค้นหาและแบ่งหน้าฝั่ง server จาก query string
+// SQL ตรง: ค้นชื่อครูแบบบางส่วนใน array (array_to_string) ซึ่ง where ของ Prisma ทำไม่ได้
+// ORDER BY process เรียงตามลำดับใน enum (pending 0% ไปถึง completed 100%) ไม่ใช่ตามตัวอักษร
+async function GradeRecordList({ searchParams }: { searchParams: SearchParams }): Promise<React.JSX.Element> {
+  const sp = await searchParams;
+  const [term, process, q] = [param(sp, "term"), param(sp, "process"), param(sp, "q")];
+  // "2/2568" -> ภาคเรียน 2 ปี 2568
+  const [semester = "", year = ""] = term.split("/");
+  const like = likePattern(q);
+  const where = Prisma.join(
+    [
+      Prisma.sql`TRUE`,
+      ...(term ? [Prisma.sql`semester = ${semester} AND year = ${year}`] : []),
+      ...(process ? [Prisma.sql`process::text = ${process}`] : []),
+      ...(q
+        ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
+            OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
+        : []),
+    ],
+    " AND ",
+  );
+  const [count, terms, [{ total }]] = await Promise.all([
+    prisma.gradeRecord.count(),
+    // groupBy เป็น GROUP BY ในฐานข้อมูล: findMany({ distinct }) ของ Prisma ดึงทุกแถวมากรองซ้ำในหน่วยความจำ
+    prisma.gradeRecord.groupBy({ by: ["year", "semester"], orderBy: [{ year: "desc" }, { semester: "desc" }] }),
+    prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM grade_records WHERE ${where}`,
+  ]);
+  const { page, pages, offset } = pageOf(sp, total);
+  const records = await prisma.$queryRaw<GradeRecordRowData[]>`
+    SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", credit, classroom, teachers,
+           student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
+           year, semester, original_grade AS "originalGrade", process
+    FROM grade_records WHERE ${where}
+    ORDER BY process, year DESC, semester DESC, subject_code, student_code
+    LIMIT ${PAGE_SIZE} OFFSET ${offset}`;
 
   return (
     <div className="bg-white">
       <h2 className="text-ink px-6 pt-6 pb-4 text-lg font-medium">
-        รายการผลการเรียนคงค้างทั้งหมด <span className="text-muted text-sm">({records.length} รายการ)</span>
+        รายการผลการเรียนคงค้างทั้งหมด <span className="text-muted text-sm">({count} รายการ)</span>
       </h2>
-      {records.length === 0 ? (
+      {count === 0 ? (
         <p className="text-muted px-6 pb-6 text-sm">ยังไม่มีรายการ นำเข้าไฟล์ได้จากด้านบน</p>
       ) : (
-        <GradeRecordTable records={records} />
+        <GradeRecordTable
+          records={records}
+          terms={terms.map((t) => `${t.semester}/${t.year}`)}
+          page={page}
+          pages={pages}
+          total={total}
+        />
       )}
     </div>
   );
 }
 
-export default function Import({ user }: { user: User }) {
+export default function Import({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>
@@ -42,7 +74,7 @@ export default function Import({ user }: { user: User }) {
       </section>
       <section className="mt-6">
         <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
-          <GradeRecordList />
+          <GradeRecordList searchParams={searchParams} />
         </Suspense>
       </section>
     </main>

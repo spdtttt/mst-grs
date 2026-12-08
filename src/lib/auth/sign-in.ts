@@ -70,8 +70,9 @@ async function attemptKey(role: Role, id: string): Promise<string> {
 
 export type SignInResult = { ok: true; role: Role } | { ok: false; status: 400 | 401 | 429; message: string };
 
-// ตรวจข้อมูลเข้าสู่ระบบแล้วตั้ง cookie session: ใช้ร่วมกันทั้ง Server Action ของหน้า login และ POST /api/sign-in
-// รับ unknown เพราะค่ามาจาก FormData หรือ JSON ที่ผู้ใช้ส่งมา
+// ตรวจข้อมูลเข้าสู่ระบบแล้วตั้ง cookie session: เรียกจาก Server Action ของหน้า login
+// ไม่มี endpoint JSON แยก: route ที่อ่าน request.json() รับฟอร์ม text/plain จากเว็บอื่นได้ (login CSRF) ส่วน Server Action ตรวจ Origin ให้
+// รับ unknown เพราะค่ามาจาก FormData ที่ผู้ใช้ส่งมา
 export async function signIn(role: unknown, identifier: unknown, password: unknown): Promise<SignInResult> {
   if (!isRole(role) || typeof identifier !== "string" || typeof password !== "string")
     return { ok: false, status: 400, message: "ข้อมูลไม่ครบ" };

@@ -72,14 +72,13 @@ export function isDuplicate(e: unknown): boolean {
 }
 
 // สร้างบัญชีผู้บริหาร (เข้าสู่ระบบด้วย username + password) เรียกได้เฉพาะ admin
-// ใช้ร่วมกันทั้ง POST /api/create-account/manager และ Server Action ของหน้า admin/managers
-// รับ unknown เพราะค่ามาจากผู้ใช้โดยตรง: { role: "manager", name_prefix, first_name, last_name, username, password }
+// เรียกจาก Server Action ของหน้า admin/managers
+// รับ unknown เพราะค่ามาจากผู้ใช้โดยตรง: { name_prefix, first_name, last_name, username, password }
 export async function createManager(input: unknown): Promise<CreateManagerResult> {
   const denied = await requireAdmin();
   if (denied) return denied;
 
   const fields = (input ?? {}) as Record<string, unknown>;
-  if (fields.role !== "manager") return fail(400, "role ต้องเป็น manager");
   const profile = checkProfile(fields);
   if ("ok" in profile) return profile;
   const password = checkPassword(fields.password);

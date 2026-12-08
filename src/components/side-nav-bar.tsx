@@ -9,7 +9,6 @@ import {
   MdEditNote,
   MdHistory,
   MdFileDownload,
-  MdManageAccounts,
 } from "react-icons/md";
 import { IoMenuOutline, IoListSharp, IoPeople } from "react-icons/io5";
 import { IoIosStats, IoIosSettings } from "react-icons/io";

@@ -30,7 +30,7 @@ export function ManagerForm(): React.JSX.Element {
     setPending(true);
     setResult(null);
     try {
-      const res = await createManagerAction({ ...values, role: "manager" });
+      const res = await createManagerAction(values);
       setResult(res);
       // สำเร็จแล้วล้างฟอร์ม พร้อมเพิ่มคนถัดไป และไม่ให้รหัสผ่านค้างอยู่ในหน้า
       if (res.ok) {

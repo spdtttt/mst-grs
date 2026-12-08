@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { ManagerForm } from "@/src/components/admin/manager-form";
 import { ManagerTable } from "@/src/components/admin/manager-table";
@@ -26,7 +25,7 @@ async function ManagerList(): Promise<React.JSX.Element> {
   );
 }
 
-export default function Managers({ user }: { user: User }) {
+export default function Managers(): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>

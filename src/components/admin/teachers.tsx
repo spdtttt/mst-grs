@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { AccountImport } from "@/src/components/admin/account-import";
@@ -33,7 +32,7 @@ async function TeacherList(): Promise<React.JSX.Element> {
   );
 }
 
-export default function Teachers({ user }: { user: User }) {
+export default function Teachers(): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>

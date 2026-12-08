@@ -1,6 +1,5 @@
-import type { User } from "@/src/lib/auth/session";
 
-export default function Setting({ user }: { user: User }) {
+export default function Setting(): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>

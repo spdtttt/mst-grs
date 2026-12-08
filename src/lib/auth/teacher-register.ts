@@ -14,7 +14,7 @@ function result(status: RegisterResult["status"], message: string): RegisterResu
 }
 
 // ครูที่นำเข้าจากไฟล์แล้วแต่ยังไม่มีรหัสผ่าน ยืนยันตัวตนด้วยเลขบัตร + คำนำหน้า + ชื่อ + นามสกุล แล้วตั้งรหัสผ่าน
-// ใช้ร่วมกันทั้ง Server Action ของหน้าลงทะเบียนและ POST /api/teacher-register
+// เรียกจาก Server Action ของหน้าลงทะเบียน
 // รับ unknown เพราะค่ามาจากผู้ใช้โดยตรง (Server Action ก็เป็น endpoint ที่ใครเรียกก็ได้)
 export async function registerTeacher(input: unknown): Promise<RegisterResult> {
   const { citizenId, namePrefix, firstName, lastName, password } = (input ?? {}) as Record<string, unknown>;

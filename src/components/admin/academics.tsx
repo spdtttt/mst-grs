@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { IS_ACADEMIC } from "@/src/lib/accounts/academics";
 import { AcademicForm } from "@/src/components/admin/academic-form";
@@ -48,7 +47,7 @@ async function AcademicSection(): Promise<React.JSX.Element> {
   );
 }
 
-export default function Academics({ user }: { user: User }) {
+export default function Academics(): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>
