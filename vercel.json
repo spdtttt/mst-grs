@@ -1,5 +1,18 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": false
+  },
+  "functions": {
+    "src/app/api/archive-grades/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "archive-completed-grades": {
+      "schedule": "30 0 * * *",
+      "timezone": "Asia/Bangkok",
+      "function": "api/archive-grades"
+    }
   }
 }

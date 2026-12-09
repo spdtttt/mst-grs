@@ -92,20 +92,27 @@ enum Process {
 // เก็บรหัส/ชื่อนักเรียนตามไฟล์ ไม่ผูก foreign key กับ accounts: ล้างนักเรียนตอนขึ้นปีการศึกษาใหม่แล้วประวัติยังอยู่
 // teachers เป็น array: คอลัมน์ "ครูผู้สอน" ในไฟล์มีได้หลายคน เช่น "1.นางปุณิกา พรหมมณี"
 model GradeRecord {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  subjectCode   String   @map("subject_code")
-  subjectName   String   @map("subject_name")
-  credit        String
-  classroom     String
-  teachers      String[]
-  studentCode   String   @map("student_code")
-  studentName   String   @map("student_name")
-  rollNumber    Int      @map("roll_number")
-  year          String
-  semester      String
-  originalGrade String   @map("original_grade")
-  process       Process  @default(pending)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subjectCode       String    @map("subject_code")
+  subjectName       String    @map("subject_name")
+  credit            String
+  classroom         String
+  teachers          String[]
+  studentCode       String    @map("student_code")
+  studentName       String    @map("student_name")
+  rollNumber        Int       @map("roll_number")
+  year              String
+  semester          String
+  originalGrade     String    @map("original_grade")
+  newGrade          String?   @map("new_grade") // ผลการเรียนหลังแก้ (null = ยังไม่ได้แก้)
+  process           Process   @default(pending)
+  // เวลาที่ process เปลี่ยนเป็นแต่ละขั้น (null = ยังไม่ถึงขั้นนั้น)
+  requestedAt       DateTime? @map("requested_at") @db.Timestamptz
+  assignedAt        DateTime? @map("assigned_at") @db.Timestamptz
+  submittedAt       DateTime? @map("submitted_at") @db.Timestamptz
+  teacherApprovedAt DateTime? @map("teacher_approved_at") @db.Timestamptz
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz // เวลาที่ process เป็น completed
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   // นักเรียนหนึ่งคนติดวิชาหนึ่งได้แถวเดียวต่อภาคเรียน: กันนำเข้าไฟล์ซ้ำแล้วรายการเบิ้ล
   // นำเข้าซ้ำต้องข้ามแถวที่มีอยู่แล้ว ห้ามเขียนทับ (createMany skipDuplicates) เพราะครูอาจแก้ผลการเรียนแถวนั้นไปแล้ว
@@ -123,4 +130,21 @@ model SystemSetting {
   closeDate DateTime @map("close_date") @db.Date
 
   @@map("system_settings")
+}
+
+// ผลของงานเก็บถาวรอัตโนมัติ (src/lib/grade-archive.ts): บันทึกเฉพาะรอบที่เก็บสำเร็จ หรือรอบที่ error
+// success + close_date ซ้ำไม่ได้ (partial unique index ใน migration): หนึ่งช่วงเปิดระบบเก็บได้ครั้งเดียว
+model GradeArchive {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  success      Boolean
+  // ช่วงเปิดระบบที่เก็บ (null = error ก่อนรู้ช่วง เช่น เชื่อม Google Drive ไม่ได้)
+  closeDate    DateTime? @map("close_date") @db.Date
+  rowCount     Int       @default(0) @map("row_count")
+  fileName     String?   @map("file_name")
+  driveFileUrl String?   @map("drive_file_url")
+  error        String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([createdAt])
+  @@map("grade_archives")
 }
