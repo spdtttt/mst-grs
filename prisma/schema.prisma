@@ -113,3 +113,14 @@ model GradeRecord {
   @@unique([studentCode, subjectCode, year, semester])
   @@map("grade_records")
 }
+
+// ช่วงวันที่เปิดระบบให้ role อื่นที่ไม่ใช่ admin ใช้งาน (ดู src/lib/open-period.ts) มีแถวเดียว id = 1
+// เก็บเป็น date ไม่มีเวลา: นับตามวันของประเทศไทย รวมวันแรกและวันสุดท้าย
+// ตารางว่าง = ยังไม่ตั้ง = ปิดระบบ (fail-closed)
+model SystemSetting {
+  id        Int      @id @default(1)
+  openDate  DateTime @map("open_date") @db.Date
+  closeDate DateTime @map("close_date") @db.Date
+
+  @@map("system_settings")
+}

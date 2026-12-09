@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, type User } from "@/src/lib/auth/session";
 import { ROLE_HOME, type Role } from "@/src/lib/domain";
 import { ResetOnNavigate } from "@/src/components/reset-on-navigate";
+import { SystemClosed } from "@/src/components/system-closed";
+import { checkSystemOpen } from "@/src/lib/open-period";
 import type { SearchParams } from "@/src/lib/paging";
 
 // role มาจาก session ฝั่ง backend: เข้าหน้าของ role อื่นจะถูกส่งกลับหน้าของตัวเอง
@@ -15,6 +17,10 @@ export function rolePage(
     const user = await getCurrentUser();
     if (!user) redirect("/login");
     if (user.role !== role) redirect(ROLE_HOME[user.role]);
+    // เช็คหลัง redirect ข้างบน: ผู้ที่ยังไม่ login ยังถูกส่งไป /login ได้แม้อ่านตั้งค่าไม่ได้ (admin ไม่ query เพิ่ม)
+    // นอกช่วงเปิดระบบ: แสดงหน้าแจ้งแทนเนื้อหา (ไม่ redirect: partialPrefetching) คนที่ login ค้างไว้ก็เข้าไม่ได้ทันที
+    const closed = await checkSystemOpen(user.role);
+    if (closed) return <SystemClosed message={closed} />;
     return (
       <ResetOnNavigate>
         <Page user={user} searchParams={searchParams} />
