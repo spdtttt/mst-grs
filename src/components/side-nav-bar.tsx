@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { IconType } from "react-icons";
 import {
   MdApps,
+  MdAssignmentInd,
   MdEditNote,
   MdHistory,
   MdFileDownload,
@@ -31,8 +32,7 @@ const ROLE_LABEL: Record<Role, string> = {
 const MENUS: Record<Role, NavItem[]> = {
   student: [
     { label: "แดชบอร์ด", href: "/std/dashboard", icon: MdApps },
-    { label: "รายการคงค้าง", href: "/std/records", icon: MdEditNote },
-    { label: "ประวัติการแก้ไข", href: "/std/history", icon: MdHistory },
+    { label: "ภาระงานที่ได้รับมอบหมาย", href: "/std/records", icon: MdAssignmentInd },
   ],
   teacher: [
     { label: "แดชบอร์ด", href: "/teacher/dashboard", icon: MdApps },
