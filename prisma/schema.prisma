@@ -92,33 +92,59 @@ enum Process {
 // เก็บรหัส/ชื่อนักเรียนตามไฟล์ ไม่ผูก foreign key กับ accounts: ล้างนักเรียนตอนขึ้นปีการศึกษาใหม่แล้วประวัติยังอยู่
 // teachers เป็น array: คอลัมน์ "ครูผู้สอน" ในไฟล์มีได้หลายคน เช่น "1.นางปุณิกา พรหมมณี"
 model GradeRecord {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  subjectCode       String    @map("subject_code")
-  subjectName       String    @map("subject_name")
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subjectCode       String           @map("subject_code")
+  subjectName       String           @map("subject_name")
   credit            String
   classroom         String
   teachers          String[]
-  studentCode       String    @map("student_code")
-  studentName       String    @map("student_name")
-  rollNumber        Int       @map("roll_number")
+  studentCode       String           @map("student_code")
+  studentName       String           @map("student_name")
+  rollNumber        Int              @map("roll_number")
   year              String
   semester          String
-  originalGrade     String    @map("original_grade")
-  newGrade          String?   @map("new_grade") // ผลการเรียนหลังแก้ (null = ยังไม่ได้แก้)
-  process           Process   @default(pending)
+  originalGrade     String           @map("original_grade")
+  newGrade          String?          @map("new_grade") // ผลการเรียนหลังแก้ (null = ยังไม่ได้แก้)
+  process           Process          @default(pending)
   // เวลาที่ process เปลี่ยนเป็นแต่ละขั้น (null = ยังไม่ถึงขั้นนั้น)
-  requestedAt       DateTime? @map("requested_at") @db.Timestamptz
-  assignedAt        DateTime? @map("assigned_at") @db.Timestamptz
-  submittedAt       DateTime? @map("submitted_at") @db.Timestamptz
-  teacherApprovedAt DateTime? @map("teacher_approved_at") @db.Timestamptz
-  completedAt       DateTime? @map("completed_at") @db.Timestamptz // เวลาที่ process เป็น completed
-  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  requestedAt       DateTime?        @map("requested_at") @db.Timestamptz
+  assignedAt        DateTime?        @map("assigned_at") @db.Timestamptz
+  submittedAt       DateTime?        @map("submitted_at") @db.Timestamptz
+  teacherApprovedAt DateTime?        @map("teacher_approved_at") @db.Timestamptz
+  completedAt       DateTime?        @map("completed_at") @db.Timestamptz // เวลาที่ process เป็น completed
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  assignment        GradeAssignment?
 
   // นักเรียนหนึ่งคนติดวิชาหนึ่งได้แถวเดียวต่อภาคเรียน: กันนำเข้าไฟล์ซ้ำแล้วรายการเบิ้ล
   // นำเข้าซ้ำต้องข้ามแถวที่มีอยู่แล้ว ห้ามเขียนทับ (createMany skipDuplicates) เพราะครูอาจแก้ผลการเรียนแถวนั้นไปแล้ว
   // ขึ้นต้นด้วย studentCode: ใช้แทน index สำหรับหน้านักเรียนที่ค้นรายการของตัวเองได้ด้วย
   @@unique([studentCode, subjectCode, year, semester])
   @@map("grade_records")
+}
+
+// งานที่ครูมอบหมายให้นักเรียนทำเพื่อแก้ผลการเรียน: หนึ่งรายการคงค้างมีงานได้ชิ้นเดียว (มอบหมายใหม่ = แก้แถวเดิม)
+// ไฟล์แนบเก็บใน Cloudflare R2: ตารางเก็บแค่ key ของ object กับข้อมูลไว้แสดง ช่อง attachment_* เป็น null พร้อมกัน = ไม่มีไฟล์แนบ
+// (CHECK constraint ใน migration) ลบ grade_records แล้วแถวนี้ลบตาม (cascade) แต่ไฟล์ใน R2 ไม่ลบตาม: ต้องลบ object เอง
+model GradeAssignment {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gradeRecordId  String      @unique @map("grade_record_id") @db.Uuid
+  gradeRecord    GradeRecord @relation(fields: [gradeRecordId], references: [id], onDelete: Cascade)
+  // id ใน accounts ของครูผู้สอนที่ดูแลงานนี้: array แบบเดียวกับ grade_records.teachers (วิชาหนึ่งมีครูได้หลายคน)
+  // array ทำ foreign key ไม่ได้: ลบบัญชีครูแล้ว id ยังค้างอยู่ในนี้ ต้องตรวจว่ามีบัญชีจริงตอนใช้
+  // ต้องมีอย่างน้อย 1 คน (CHECK constraint ใน migration)
+  teacherIds     String[]    @map("teacher_ids") @db.Uuid
+  details        String // รายละเอียดงานที่ครูพิมพ์
+  dueAt          DateTime    @map("due_at") @db.Timestamptz // กำหนดส่ง
+  attachmentKey  String?     @map("attachment_key") // key ของ object ใน R2
+  attachmentName String?     @map("attachment_name") // ชื่อไฟล์เดิมตอนอัปโหลด ใช้แสดงและตั้งชื่อตอนดาวน์โหลด
+  attachmentSize Int?        @map("attachment_size") // bytes
+  attachmentType String?     @map("attachment_type") // MIME type เช่น application/pdf
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  // GIN: ค้นงานของครูคนหนึ่งด้วย teacher_ids @> ARRAY[id] (Prisma: { teacherIds: { has: id } })
+  @@index([teacherIds], type: Gin)
+  @@map("grade_assignments")
 }
 
 // ช่วงวันที่เปิดระบบให้ role อื่นที่ไม่ใช่ admin ใช้งาน (ดู src/lib/open-period.ts) มีแถวเดียว id = 1

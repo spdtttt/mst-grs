@@ -1,6 +1,6 @@
 import { prisma } from "@/src/lib/prisma";
 import { getCurrentUser } from "@/src/lib/auth/session";
-import { cleanThai, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
+import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -25,7 +25,22 @@ export function splitTeachers(value: string): string[] {
     .filter(Boolean);
 }
 
-function parseRow(cell: (h: string) => string): GradeRow | string {
+// "นางสาวปุณิกา พรหมมณี" -> "ปุณิกา พรหมมณี": เทียบชื่อครูโดยไม่สนคำนำหน้า เพราะในไฟล์กับในบัญชีอาจต่างกัน (เช่น นางสาว/นาง)
+function teacherKey(name: string): string {
+  const n = splitTeacherName(name);
+  return n ? `${n.firstName} ${n.lastName}` : cleanThai(name);
+}
+
+// ชื่อ (ไม่มีคำนำหน้า) ของครูทุกคนในระบบ: role หลักเป็น teacher หรือมี teacher เป็น role เพิ่มเติม
+async function knownTeachers(): Promise<Set<string>> {
+  const teachers = await prisma.account.findMany({
+    where: { OR: [{ role: "teacher" }, { extraRoles: { some: { role: "teacher" } } }] },
+    select: { firstName: true, lastName: true },
+  });
+  return new Set(teachers.map((t) => cleanThai(`${t.firstName} ${t.lastName}`)));
+}
+
+function parseRow(cell: (h: string) => string, teachersInSystem: Set<string>): GradeRow | string {
   const subjectCode = cell("รหัสวิชา").trim();
   const subjectName = cleanThai(cell("ชื่อวิชา"));
   const credit = cell("หน่วยกิต").trim();
@@ -41,6 +56,8 @@ function parseRow(cell: (h: string) => string): GradeRow | string {
 
   if (!subjectCode || !subjectName || !credit || !classroom || !studentCode || !studentName) return "ข้อมูลไม่ครบ";
   if (teachers.length === 0) return "ไม่มีครูผู้สอน";
+  const missing = teachers.filter((t) => !teachersInSystem.has(teacherKey(t)));
+  if (missing.length > 0) return `ไม่พบครูผู้สอนในระบบ: ${missing.join(", ")}`;
   if (!Number.isInteger(rollNumber) || rollNumber < 1 || rollNumber > 999) return "เลขที่ต้องเป็นตัวเลข 1-999";
   if (!/^\d{4}$/.test(year)) return "ปีการศึกษาต้องเป็นตัวเลข 4 หลัก เช่น 2568";
   if (!/^[1-3]$/.test(semester)) return "ภาคเรียนที่ต้องเป็น 1, 2 หรือ 3";
@@ -52,11 +69,15 @@ function parseRow(cell: (h: string) => string): GradeRow | string {
 }
 
 // ตรวจทุกแถว: มี error แถวเดียวก็ไม่บันทึกทั้งไฟล์ เหมือนนำเข้ารายชื่อ
-export function parseGradeRows(rows: SheetRow[]): { records: GradeRow[]; errors: RowError[] } {
+// teachersInSystem: จาก knownTeachers() ครูผู้สอนทุกคนในแถวต้องมีบัญชีในระบบ
+export function parseGradeRows(
+  rows: SheetRow[],
+  teachersInSystem: Set<string>,
+): { records: GradeRow[]; errors: RowError[] } {
   const records: GradeRow[] = [];
   const errors: RowError[] = [];
   for (const { cells, ...pos } of rows) {
-    const result = parseRow((h) => String(cells[h] ?? ""));
+    const result = parseRow((h) => String(cells[h] ?? ""), teachersInSystem);
     if (typeof result === "string") errors.push({ ...pos, message: result });
     else records.push(result);
   }
@@ -70,9 +91,9 @@ export async function importGradeRecords(request: Request): Promise<Response> {
   if (!user) return errorResponse(401, "กรุณาเข้าสู่ระบบ");
   if (user.role !== "admin") return errorResponse(403, "ไม่มีสิทธิ์นำเข้าผลการเรียน");
 
-  const rows = await readImportRows(request, GRADE_HEADERS);
+  const [rows, teachersInSystem] = await Promise.all([readImportRows(request, GRADE_HEADERS), knownTeachers()]);
   if (rows instanceof Response) return rows;
-  const { records, errors } = parseGradeRows(rows);
+  const { records, errors } = parseGradeRows(rows, teachersInSystem);
   if (errors.length > 0) return errorResponse(400, "ข้อมูลในไฟล์ไม่ถูกต้อง", errors);
 
   // skipDuplicates = ON CONFLICT DO NOTHING: แถวซ้ำในไฟล์เดียวกันก็ถูกข้ามด้วย
