@@ -36,8 +36,7 @@ const MENUS: Record<Role, NavItem[]> = {
   ],
   teacher: [
     { label: "แดชบอร์ด", href: "/teacher/dashboard", icon: MdApps },
-    { label: "คำร้องของนักเรียน", href: "/teacher/records", icon: IoListSharp },
-    { label: "ประวัติการแก้ไข", href: "/teacher/history", icon: MdHistory },
+    { label: "ภาพรวมสถิติ", href: "/teacher/overview", icon: IoIosStats },
     { label: "ส่งออกข้อมูล", href: "/teacher/export", icon: MdFileDownload },
   ],
   academic: [

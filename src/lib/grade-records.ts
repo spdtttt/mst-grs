@@ -1,6 +1,6 @@
 import { prisma } from "@/src/lib/prisma";
 import { getCurrentUser } from "@/src/lib/auth/session";
-import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
+import { cleanThai, splitTeacherName, TEACHER_PREFIXES, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import { checkSystemOpen } from "@/src/lib/open-period";
@@ -30,6 +30,13 @@ export function splitTeachers(value: string): string[] {
 function teacherKey(name: string): string {
   const n = splitTeacherName(name);
   return n ? `${n.firstName} ${n.lastName}` : cleanThai(name);
+}
+
+// ชื่อทุกแบบที่ครูคนนี้อาจถูกเก็บไว้ใน grade_records.teachers: ตอนนำเข้าเทียบชื่อโดยไม่สนคำนำหน้า (teacherKey)
+// คำนำหน้าในไฟล์จึงอาจต่างจากในบัญชี ใช้กับ { teachers: { hasSome: ... } }
+export function teacherNameVariants(firstName: string, lastName: string): string[] {
+  const name = cleanThai(`${firstName} ${lastName}`);
+  return [name, ...TEACHER_PREFIXES.flatMap((p) => [`${p}${name}`, `${p} ${name}`])];
 }
 
 // ชื่อ (ไม่มีคำนำหน้า) ของครูทุกคนในระบบ: role หลักเป็น teacher หรือมี teacher เป็น role เพิ่มเติม

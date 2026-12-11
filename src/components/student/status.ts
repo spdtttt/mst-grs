@@ -1,6 +1,7 @@
 import type { Status } from "@/src/lib/domain";
 
 // ใช้ร่วมกันระหว่างหน้า dashboard และหน้าภาระงาน (records) ของนักเรียน
+// หน้า dashboard ของครูใช้ป้ายสถานะ (label, badge) และสไตล์ปุ่มชุดเดียวกัน แต่ข้อความปุ่มของครูอยู่ในไฟล์ของครูเอง
 // ป้ายสถานะและข้อความปุ่มของแต่ละขั้น: requested, submitted, teacher_approved เป็นปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
 // pending: ปุ่มยื่นคำร้อง (RequestButton), assigned: ลิงก์ไปหน้ารายละเอียดภาระงาน, completed: popup ขั้นตอน (ProcessDetail)
 export const STATUS: Record<Status, { label: string; badge: string; action: string }> = {

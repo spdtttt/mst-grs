@@ -1,16 +1,132 @@
+import { Suspense } from "react";
 import type { User } from "@/src/lib/auth/session";
-import LogoutButton from "../auth/logout-button";
+import type { Status } from "@/src/lib/domain";
+import { prisma } from "@/src/lib/prisma";
+import { param, type SearchParams } from "@/src/lib/paging";
+import { teacherNameVariants } from "@/src/lib/grade-records";
+import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
+import { StatusFilter } from "@/src/components/status-filter";
 
-export default function Dashboard({ user }: { user: User }) {
+// ลำดับที่แสดง: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
+const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
+
+// ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
+// shortcut: ยังเป็นปุ่มเปล่า กดแล้วไม่มีอะไรเกิดขึ้น ต่อเมื่อทำฟีเจอร์มอบหมายงาน/รับงาน/ส่งผลของครู
+const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON }[]>> = {
+  requested: [{ label: "มอบหมายงาน", kind: "primary" }],
+  assigned: [{ label: "ยืนยันรับงาน", kind: "primary" }],
+  submitted: [
+    { label: "ส่งผล", kind: "primary" },
+    { label: "มอบหมายงานเพิ่ม", kind: "detail" },
+  ],
+  teacher_approved: [{ label: "รอฝ่ายวัดผล", kind: "wait" }],
+  pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
+};
+
+// อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("teacher") และกรองด้วยชื่อของบัญชีใน session เท่านั้น (ไม่รับจาก URL)
+async function RecordList({ accountId, searchParams }: { accountId: string; searchParams: SearchParams }): Promise<React.JSX.Element> {
+  const me = await prisma.account.findUnique({ where: { id: accountId }, select: { firstName: true, lastName: true } });
+  const records = me
+    ? await prisma.gradeRecord.findMany({
+        where: { teachers: { hasSome: teacherNameVariants(me.firstName, me.lastName) }, process: { in: ORDER } },
+        select: {
+          id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
+          rollNumber: true, year: true, semester: true, originalGrade: true, process: true,
+        },
+        orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
+      })
+    : [];
+  // เรียงตาม ORDER ใน JS: enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ (sort คงลำดับเดิมภายในสถานะเดียวกัน)
+  records.sort((a, b) => ORDER.indexOf(a.process) - ORDER.indexOf(b.process));
+  const todo = records.filter((r) => r.process === "requested" || r.process === "submitted").length;
+  // กรองใน JS ให้ตัวเลขบนหัวข้อยังนับจากทั้งหมด; ค่าที่ไม่รู้จักใน URL (รวม completed) = ไม่กรอง
+  const status = param(await searchParams, "status");
+  const shown = ORDER.includes(status as Status) ? records.filter((r) => r.process === status) : records;
+
   return (
-    <main className="mx-auto w-full max-w-5xl p-6 sm:p-10">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-gray-500">แดชบอร์ด</p>
-          <h1 className="text-2xl font-semibold">{user.fullName}</h1>
-        </div>
-        <LogoutButton />
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-ink text-lg font-medium">
+          รายการผลการเรียนคงค้าง{" "}
+          <span className="text-muted text-sm">
+            ({records.length} รายการ รอดำเนินการ {todo})
+          </span>
+        </h2>
+        {records.length > 0 && <StatusFilter statuses={ORDER} />}
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-muted mt-4 bg-white p-6 text-sm">
+          {records.length === 0 ? "ไม่มีรายการผลการเรียนคงค้าง" : "ไม่มีรายการในสถานะนี้"}
+        </p>
+      ) : (
+        <ul className="mt-4 grid gap-3">
+          {shown.map((r) => {
+            const s = STATUS[r.process];
+            return (
+              <li key={r.id} className="grid gap-4 bg-white p-5 desk:grid-cols-[1fr_auto] desk:items-center">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-secondary font-mono text-sm">{r.subjectCode}</span>
+                    <span className={`px-2 py-0.5 text-xs font-medium ${s.badge}`}>{s.label}</span>
+                  </div>
+                  <p className="text-ink mt-1 font-medium">{r.subjectName}</p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-[1fr_5rem_5rem_5rem]">
+                    <div className="col-span-2 sm:col-span-1">
+                      <dt className="text-muted text-xs">นักเรียน</dt>
+                      <dd className="text-ink">
+                        <span className="text-secondary font-mono">{r.studentCode}</span> {r.studentName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">ห้อง / เลขที่</dt>
+                      <dd className="text-ink">
+                        {r.classroom} / {r.rollNumber}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">ภาคเรียน</dt>
+                      <dd className="text-ink">
+                        {r.semester}/{r.year}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">ผลการเรียน</dt>
+                      <dd className="font-medium text-red-600">{r.originalGrade}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <div className="grid gap-2">
+                  {ACTIONS[r.process]?.map((a) => (
+                    <button
+                      key={a.label}
+                      type="button"
+                      disabled={a.kind === "wait"}
+                      className={`${buttonBase} ${BUTTON[a.kind]}`}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function Dashboard({ user, searchParams }: { user: User; searchParams: SearchParams }): React.JSX.Element {
+  return (
+    <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
+      <header>
+        <p className="text-xl text-[#4e5155] font-medium">หน้าหลัก</p>
       </header>
+      <section className="mt-6">
+        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+          <RecordList accountId={user.id} searchParams={searchParams} />
+        </Suspense>
+      </section>
     </main>
   );
 }
