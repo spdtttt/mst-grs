@@ -10,7 +10,8 @@ const ARCHIVE_LOCK = 7_260_001;
 const IMPORTED_AT = "วันที่นำเข้า";
 const NEW_GRADE = "ผลการเรียนหลังแก้";
 const STEP_AT = ["วันที่ยื่นคำร้อง", "วันที่มอบหมายครู", "วันที่ส่งงาน", "วันที่ครูอนุมัติ", "วันที่แก้ไขเสร็จ"] as const;
-const HEADERS = [...GRADE_HEADERS, NEW_GRADE, ...STEP_AT, IMPORTED_AT];
+const TEACHER_IDS = "รหัสบัญชีครูผู้สอน";
+const HEADERS = [...GRADE_HEADERS, NEW_GRADE, ...STEP_AT, IMPORTED_AT, TEACHER_IDS];
 
 // หัวคอลัมน์และลำดับเดียวกับไฟล์นำเข้า (GRADE_HEADERS): เอาไฟล์นี้นำเข้ากลับผ่านหน้า admin/import ได้
 // คอลัมน์ที่ไม่ได้อยู่ใน GRADE_HEADERS ต่อท้าย: ตอนนำเข้าคอลัมน์เกินถูกข้าม
@@ -35,6 +36,8 @@ export function buildArchiveXlsx(records: GradeRecord[]): Uint8Array {
         [r.requestedAt, r.assignedAt, r.submittedAt, r.teacherApprovedAt, r.completedAt].map((d, i) => [STEP_AT[i], d ? dateTime.format(d) : ""]),
       ),
       [IMPORTED_AT]: dateTime.format(r.createdAt),
+      // id ในบัญชี ลำดับเดียวกับ "ครูผู้สอน" (นำเข้ากลับไม่ได้ใช้: ระบุตัวจากชื่อใหม่)
+      [TEACHER_IDS]: r.teacherIds.join(" "),
     };
     return HEADERS.map((h) => cells[h]);
   });

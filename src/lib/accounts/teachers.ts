@@ -120,6 +120,10 @@ export async function deleteTeacher(id: unknown): Promise<TeacherResult> {
 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
+  // grade_records.teacher_ids ผูกครูด้วย id ตอนนำเข้า (ไม่มี foreign key): ลบแล้วสร้างบัญชีชื่อเดิมใหม่ได้ id ใหม่
+  // รายการเหล่านั้นจะหายจากหน้าครูเงียบๆ และนำเข้าซ้ำก็ไม่ช่วย (แถวที่มีแล้วถูกข้าม) จึงห้ามลบระหว่างที่ยังมีรายการ
+  const records = await prisma.gradeRecord.count({ where: { teacherIds: { has: checked } } });
+  if (records > 0) return fail(409, `ครูคนนี้มีรายการผลการเรียนคงค้าง ${records} รายการ ลบบัญชีไม่ได้ (แก้ข้อมูลบัญชีแทนได้)`);
   const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "teacher", ...NOT_ADMIN } });
   return count === 1 ? { ok: true } : notFoundOrAdmin(checked);
 }

@@ -1,6 +1,6 @@
 import { prisma } from "@/src/lib/prisma";
 import { getCurrentUser } from "@/src/lib/auth/session";
-import { cleanThai, splitTeacherName, TEACHER_PREFIXES, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
+import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import { checkSystemOpen } from "@/src/lib/open-period";
@@ -32,23 +32,35 @@ function teacherKey(name: string): string {
   return n ? `${n.firstName} ${n.lastName}` : cleanThai(name);
 }
 
-// ชื่อทุกแบบที่ครูคนนี้อาจถูกเก็บไว้ใน grade_records.teachers: ตอนนำเข้าเทียบชื่อโดยไม่สนคำนำหน้า (teacherKey)
-// คำนำหน้าในไฟล์จึงอาจต่างจากในบัญชี ใช้กับ { teachers: { hasSome: ... } }
-export function teacherNameVariants(firstName: string, lastName: string): string[] {
-  const name = cleanThai(`${firstName} ${lastName}`);
-  return [name, ...TEACHER_PREFIXES.flatMap((p) => [`${p}${name}`, `${p} ${name}`])];
-}
+type TeacherAccount = { id: string; namePrefix: string };
+// ครูในระบบจัดกลุ่มตามชื่อ (ไม่มีคำนำหน้า): ชื่อ-นามสกุลเดียวกันอาจมีหลายคน
+export type TeacherIndex = Map<string, TeacherAccount[]>;
 
-// ชื่อ (ไม่มีคำนำหน้า) ของครูทุกคนในระบบ: role หลักเป็น teacher หรือมี teacher เป็น role เพิ่มเติม
-async function knownTeachers(): Promise<Set<string>> {
+// ครูทุกคนในระบบ: role หลักเป็น teacher หรือมี teacher เป็น role เพิ่มเติม
+async function knownTeachers(): Promise<TeacherIndex> {
   const teachers = await prisma.account.findMany({
     where: { OR: [{ role: "teacher" }, { extraRoles: { some: { role: "teacher" } } }] },
-    select: { firstName: true, lastName: true },
+    select: { id: true, namePrefix: true, firstName: true, lastName: true },
   });
-  return new Set(teachers.map((t) => cleanThai(`${t.firstName} ${t.lastName}`)));
+  const index: TeacherIndex = new Map();
+  for (const t of teachers) {
+    const key = cleanThai(`${t.firstName} ${t.lastName}`);
+    index.set(key, [...(index.get(key) ?? []), { id: t.id, namePrefix: t.namePrefix }]);
+  }
+  return index;
 }
 
-function parseRow(cell: (h: string) => string, teachersInSystem: Set<string>): GradeRow | string {
+// บัญชีที่ตรงกับชื่อครูในไฟล์: ได้คนเดียว = ระบุตัวได้, ว่าง = ไม่มีในระบบ, หลายคน = ระบุตัวไม่ได้
+// ชื่อซ้ำหลายคน (คำนำหน้าต่างกัน) ใช้คำนำหน้าในไฟล์ตัดสิน ถ้ายังไม่ได้คนเดียวคืนทุกคนที่ชื่อตรง
+function findTeacher(name: string, teachersInSystem: TeacherIndex): TeacherAccount[] {
+  const same = teachersInSystem.get(teacherKey(name)) ?? [];
+  if (same.length <= 1) return same;
+  const prefix = splitTeacherName(name)?.namePrefix;
+  const byPrefix = same.filter((t) => t.namePrefix === prefix);
+  return byPrefix.length === 1 ? byPrefix : same;
+}
+
+function parseRow(cell: (h: string) => string, teachersInSystem: TeacherIndex): GradeRow | string {
   const subjectCode = cell("รหัสวิชา").trim();
   const subjectName = cleanThai(cell("ชื่อวิชา"));
   const credit = cell("หน่วยกิต").trim();
@@ -64,23 +76,26 @@ function parseRow(cell: (h: string) => string, teachersInSystem: Set<string>): G
 
   if (!subjectCode || !subjectName || !credit || !classroom || !studentCode || !studentName) return "ข้อมูลไม่ครบ";
   if (teachers.length === 0) return "ไม่มีครูผู้สอน";
-  const missing = teachers.filter((t) => !teachersInSystem.has(teacherKey(t)));
+  const found = teachers.map((t) => findTeacher(t, teachersInSystem));
+  const missing = teachers.filter((_, i) => found[i].length === 0);
   if (missing.length > 0) return `ไม่พบครูผู้สอนในระบบ: ${missing.join(", ")}`;
+  const ambiguous = teachers.filter((_, i) => found[i].length > 1);
+  if (ambiguous.length > 0) return `มีครูชื่อนี้หลายคนในระบบ ใส่คำนำหน้าให้ตรงกับบัญชีของครู: ${ambiguous.join(", ")}`;
   if (!Number.isInteger(rollNumber) || rollNumber < 1 || rollNumber > 999) return "เลขที่ต้องเป็นตัวเลข 1-999";
   if (!/^\d{4}$/.test(year)) return "ปีการศึกษาต้องเป็นตัวเลข 4 หลัก เช่น 2568";
   if (!/^[1-3]$/.test(semester)) return "ภาคเรียนที่ต้องเป็น 1, 2 หรือ 3";
   if (!GRADES.includes(originalGrade)) return `ผลการเรียนต้องเป็น ${GRADES.join(", ")}`;
   return {
-    subjectCode, subjectName, credit, classroom, teachers, studentCode, studentName, rollNumber, year, semester,
-    originalGrade,
+    subjectCode, subjectName, credit, classroom, teachers, teacherIds: found.map(([t]) => t.id), studentCode, studentName,
+    rollNumber, year, semester, originalGrade,
   };
 }
 
 // ตรวจทุกแถว: มี error แถวเดียวก็ไม่บันทึกทั้งไฟล์ เหมือนนำเข้ารายชื่อ
-// teachersInSystem: จาก knownTeachers() ครูผู้สอนทุกคนในแถวต้องมีบัญชีในระบบ
+// teachersInSystem: จาก knownTeachers() ครูผู้สอนทุกคนในแถวต้องมีบัญชีในระบบ และระบุตัวได้คนเดียว
 export function parseGradeRows(
   rows: SheetRow[],
-  teachersInSystem: Set<string>,
+  teachersInSystem: TeacherIndex,
 ): { records: GradeRow[]; errors: RowError[] } {
   const records: GradeRow[] = [];
   const errors: RowError[] = [];

@@ -3,7 +3,6 @@ import type { User } from "@/src/lib/auth/session";
 import type { Status } from "@/src/lib/domain";
 import { prisma } from "@/src/lib/prisma";
 import { param, type SearchParams } from "@/src/lib/paging";
-import { teacherNameVariants } from "@/src/lib/grade-records";
 import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
 
@@ -23,19 +22,17 @@ const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON
   pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
 };
 
-// อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("teacher") และกรองด้วยชื่อของบัญชีใน session เท่านั้น (ไม่รับจาก URL)
+// อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("teacher") และกรองด้วย id ของบัญชีใน session เท่านั้น (ไม่รับจาก URL)
+// teacher_ids ระบุตัวครูตอนนำเข้าแล้ว: ครูชื่อ-นามสกุลซ้ำกันไม่เห็นรายการของกันและกัน
 async function RecordList({ accountId, searchParams }: { accountId: string; searchParams: SearchParams }): Promise<React.JSX.Element> {
-  const me = await prisma.account.findUnique({ where: { id: accountId }, select: { firstName: true, lastName: true } });
-  const records = me
-    ? await prisma.gradeRecord.findMany({
-        where: { teachers: { hasSome: teacherNameVariants(me.firstName, me.lastName) }, process: { in: ORDER } },
-        select: {
-          id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
-          rollNumber: true, year: true, semester: true, originalGrade: true, process: true,
-        },
-        orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
-      })
-    : [];
+  const records = await prisma.gradeRecord.findMany({
+    where: { teacherIds: { has: accountId }, process: { in: ORDER } },
+    select: {
+      id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
+      rollNumber: true, year: true, semester: true, originalGrade: true, process: true,
+    },
+    orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
+  });
   // เรียงตาม ORDER ใน JS: enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ (sort คงลำดับเดิมภายในสถานะเดียวกัน)
   records.sort((a, b) => ORDER.indexOf(a.process) - ORDER.indexOf(b.process));
   const todo = records.filter((r) => r.process === "requested" || r.process === "submitted").length;
