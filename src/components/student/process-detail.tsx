@@ -7,7 +7,8 @@ export type ProcessStep = { label: string; at: string | null };
 
 // เปิด/ปิด popup ด้วย CSS ล้วน: starting: (@starting-style) คือหน้าตาตอนเริ่มเปิด, ไม่มี open คือหน้าตาตอนปิด
 // transition-discrete ให้ display/overlay รอ animation ปิดจบก่อนค่อยซ่อน (เบราว์เซอร์เก่าแค่ไม่มี animation)
-const DIALOG_MOTION =
+// ใช้ร่วมกับ popup ส่งผลของครู (teacher/record-actions.tsx)
+export const DIALOG_MOTION =
   "translate-y-3 scale-95 opacity-0 transition-all transition-discrete duration-300 ease-out " +
   "open:translate-y-0 open:scale-100 open:opacity-100 " +
   "starting:open:translate-y-3 starting:open:scale-95 starting:open:opacity-0 " +

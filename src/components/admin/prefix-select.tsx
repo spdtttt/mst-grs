@@ -38,11 +38,14 @@ type ChoiceProps = Props & {
   searchable?: boolean;
   // ชื่อของช่องสำหรับโปรแกรมอ่านหน้าจอ เมื่อไม่มี <label> ผูกกับ id
   ariaLabel?: string;
+  // ความสูงสูงสุดของเมนู (ปกติ 300px): ใน popup ที่เลื่อนหน้าไม่ได้ เมนูยาวจะเลยขอบล่างของจอเตี้ย
+  maxMenuHeight?: number;
 };
 
 // react-select หน้าตาเดียวกับ input: ใช้กับคำนำหน้าชื่อ ชั้น ห้อง และตัวกรองในตาราง
 export function ChoiceSelect({
   id, value, onChange, disabled, required, menuPosition, compact, options, name, placeholder = "เลือก", clearable, searchable, ariaLabel,
+  maxMenuHeight,
 }: ChoiceProps): React.JSX.Element {
   // ค่าที่ไม่อยู่ในตัวเลือก (เช่นข้อมูลจากไฟล์นำเข้า) ยังต้องแสดง ไม่งั้นกดแก้ไขแล้วช่องว่าง
   const all = value && !options.some((o) => o.value === value) ? [{ value, label: value }, ...options] : options;
@@ -70,6 +73,7 @@ export function ChoiceSelect({
       isClearable={clearable}
       isDisabled={disabled}
       menuPosition={menuPosition}
+      maxMenuHeight={maxMenuHeight}
       placeholder={placeholder}
       options={all}
       value={selected}

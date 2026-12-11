@@ -6,18 +6,19 @@ import { prisma } from "@/src/lib/prisma";
 import { param, type SearchParams } from "@/src/lib/paging";
 import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
+import { ReceiveButton, SubmitGradeButton } from "@/src/components/teacher/record-actions";
 
 // ลำดับที่แสดง: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
 const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
 
-// ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป), assign = ลิงก์ไปหน้ามอบหมายงาน /teacher/assign/[id]
-// shortcut: ปุ่มที่ไม่มี assign ยังเป็นปุ่มเปล่า กดแล้วไม่มีอะไรเกิดขึ้น ต่อเมื่อทำฟีเจอร์รับงาน/ส่งผลของครู
-const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; assign?: true }[]>> = {
-  requested: [{ label: "มอบหมายงาน", kind: "primary", assign: true }],
-  assigned: [{ label: "ยืนยันรับงาน", kind: "primary" }],
+// ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
+// do: assign = ลิงก์ไปหน้ามอบหมายงาน /teacher/assign/[id], receive = ยืนยันรับงาน (Swal), grade = popup ส่งผล
+const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; do?: "assign" | "receive" | "grade" }[]>> = {
+  requested: [{ label: "มอบหมายงาน", kind: "primary", do: "assign" }],
+  assigned: [{ label: "ยืนยันรับงาน", kind: "primary", do: "receive" }],
   submitted: [
-    { label: "ส่งผล", kind: "primary" },
-    { label: "มอบหมายงานเพิ่ม", kind: "detail", assign: true },
+    { label: "ส่งผล", kind: "primary", do: "grade" },
+    { label: "มอบหมายงานเพิ่ม", kind: "detail", do: "assign" },
   ],
   teacher_approved: [{ label: "รอฝ่ายวัดผล", kind: "wait" }],
   pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
@@ -95,7 +96,7 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                 </div>
                 <div className="grid gap-2">
                   {ACTIONS[r.process]?.map((a) =>
-                    a.assign ? (
+                    a.do === "assign" ? (
                       <Link
                         key={a.label}
                         href={`/teacher/assign/${r.id}`}
@@ -104,6 +105,22 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                       >
                         {a.label}
                       </Link>
+                    ) : a.do === "receive" ? (
+                      <ReceiveButton
+                        key={a.label}
+                        id={r.id}
+                        subject={`${r.subjectCode} ${r.subjectName} ของ ${r.studentName}`}
+                        className={`${buttonBase} ${BUTTON[a.kind]}`}
+                      />
+                    ) : a.do === "grade" ? (
+                      <SubmitGradeButton
+                        key={a.label}
+                        id={r.id}
+                        subject={`${r.subjectCode} ${r.subjectName}`}
+                        student={`${r.studentCode} ${r.studentName}`}
+                        originalGrade={r.originalGrade}
+                        className={`${buttonBase} ${BUTTON[a.kind]}`}
+                      />
                     ) : (
                       <button
                         key={a.label}

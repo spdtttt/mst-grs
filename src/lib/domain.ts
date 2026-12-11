@@ -12,6 +12,9 @@ export function isRole(value: unknown): value is Role {
 
 export type Status = "pending" | "requested" | "assigned" | "submitted" | "teacher_approved" | "completed";
 
+// ผลการเรียนใหม่ที่ครูเลือกตอนส่งผล: ใช้ทั้งตัวเลือกบนหน้าจอและ server (submitNewGrade) ให้ตรงกัน
+export const NEW_GRADES: string[] = ["0", "ร", "มผ", "มส", "ผ", "1", "1.5", "2", "2.5", "3", "3.5", "4"];
+
 // หน้าแรกของแต่ละ role หลังเข้าสู่ระบบ
 export const ROLE_HOME: Record<Role, string> = {
     student: "/std",

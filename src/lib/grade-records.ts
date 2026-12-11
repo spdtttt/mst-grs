@@ -5,6 +5,8 @@ import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import { checkSystemOpen } from "@/src/lib/open-period";
 import { deleteObjects } from "@/src/lib/r2";
+import { requireTeacher } from "@/src/lib/grade-assignments";
+import { NEW_GRADES } from "@/src/lib/domain";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
@@ -156,4 +158,33 @@ export async function requestGradeRecord(id: unknown): Promise<{ ok: true } | Fa
     data: { process: "requested", requestedAt: new Date() },
   });
   return count === 1 ? { ok: true } : fail(409, NOT_REQUESTABLE);
+}
+
+// ครูทำขั้นถัดไปของรายการ: ต้องเป็นครูผู้สอนของรายการ (teacher_ids) และสถานะต้องเป็น from อยู่ตอนนี้
+// เงื่อนไขทั้งหมดอยู่ใน where ของ updateMany: กดซ้ำหรือครูสองคนกดพร้อมกัน เปลี่ยนได้ครั้งเดียว
+async function teacherStep(
+  id: unknown, from: "assigned" | "submitted", data: Prisma.GradeRecordUpdateManyMutationInput, notAllowed: string,
+): Promise<{ ok: true } | Failure> {
+  const user = await requireTeacher();
+  if ("ok" in user) return user;
+  const checked = checkId(id);
+  if (typeof checked !== "string") return fail(404, notAllowed);
+  const { count } = await prisma.gradeRecord.updateMany({
+    where: { id: checked, teacherIds: { has: user.id }, process: from },
+    data,
+  });
+  return count === 1 ? { ok: true } : fail(409, notAllowed);
+}
+
+// ปุ่ม "ยืนยันรับงาน": ครูได้รับงานที่นักเรียนส่งแล้ว assigned -> submitted
+export async function confirmWorkReceived(id: unknown): Promise<{ ok: true } | Failure> {
+  return teacherStep(id, "assigned", { process: "submitted", submittedAt: new Date() },
+    "ยืนยันรับงานรายการนี้ไม่ได้ อาจยืนยันไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
+}
+
+// ปุ่ม "ส่งผล": บันทึกผลการเรียนใหม่ submitted -> teacher_approved (รอฝ่ายวัดผลอนุมัติ)
+export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
+  if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
+  return teacherStep(id, "submitted", { process: "teacher_approved", newGrade: grade, teacherApprovedAt: new Date() },
+    "ส่งผลรายการนี้ไม่ได้ อาจส่งไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
 }

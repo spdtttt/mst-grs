@@ -25,10 +25,11 @@ export function assignableWhere(id: string, teacherId: string): Prisma.GradeReco
   return { id, teacherIds: { has: teacherId }, process: { in: ASSIGNABLE } };
 }
 
-async function requireTeacher(): Promise<User | Failure> {
+// ใช้ร่วมกับปุ่มยืนยันรับงาน/ส่งผลของครู (grade-records.ts)
+export async function requireTeacher(): Promise<User | Failure> {
   const user = await getCurrentUser();
   if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
-  if (user.role !== "teacher") return fail(403, "ไม่มีสิทธิ์มอบหมายงาน");
+  if (user.role !== "teacher") return fail(403, "เฉพาะคุณครูผู้สอนเท่านั้น");
   const closed = await checkSystemOpen(user.role);
   return closed ? fail(403, closed) : user;
 }
