@@ -83,7 +83,10 @@ async function RecordList({
                       <dt className="text-muted text-xs">ผลการเรียน</dt>
                       <dd className="font-medium">
                         <span className="text-red-600">{r.originalGrade}</span>
-                        {r.newGrade && <span className="text-status-green"> → {r.newGrade}</span>}
+                        {/* ผลใหม่แสดงเมื่อฝ่ายวัดผลอนุมัติแล้ว (completed): ตอน teacher_approved ยังเปลี่ยนได้ ไม่ให้นักเรียนเห็นก่อน */}
+                        {r.process === "completed" && r.newGrade && (
+                          <span className="text-status-green"> → {r.newGrade}</span>
+                        )}
                       </dd>
                     </div>
                     <div>
