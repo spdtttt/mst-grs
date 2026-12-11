@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import type { User } from "@/src/lib/auth/session";
 import type { Status } from "@/src/lib/domain";
 import { prisma } from "@/src/lib/prisma";
@@ -9,14 +10,14 @@ import { StatusFilter } from "@/src/components/status-filter";
 // ลำดับที่แสดง: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
 const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
 
-// ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
-// shortcut: ยังเป็นปุ่มเปล่า กดแล้วไม่มีอะไรเกิดขึ้น ต่อเมื่อทำฟีเจอร์มอบหมายงาน/รับงาน/ส่งผลของครู
-const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON }[]>> = {
-  requested: [{ label: "มอบหมายงาน", kind: "primary" }],
+// ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป), assign = ลิงก์ไปหน้ามอบหมายงาน /teacher/assign/[id]
+// shortcut: ปุ่มที่ไม่มี assign ยังเป็นปุ่มเปล่า กดแล้วไม่มีอะไรเกิดขึ้น ต่อเมื่อทำฟีเจอร์รับงาน/ส่งผลของครู
+const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; assign?: true }[]>> = {
+  requested: [{ label: "มอบหมายงาน", kind: "primary", assign: true }],
   assigned: [{ label: "ยืนยันรับงาน", kind: "primary" }],
   submitted: [
     { label: "ส่งผล", kind: "primary" },
-    { label: "มอบหมายงานเพิ่ม", kind: "detail" },
+    { label: "มอบหมายงานเพิ่ม", kind: "detail", assign: true },
   ],
   teacher_approved: [{ label: "รอฝ่ายวัดผล", kind: "wait" }],
   pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
@@ -93,16 +94,27 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                   </dl>
                 </div>
                 <div className="grid gap-2">
-                  {ACTIONS[r.process]?.map((a) => (
-                    <button
-                      key={a.label}
-                      type="button"
-                      disabled={a.kind === "wait"}
-                      className={`${buttonBase} ${BUTTON[a.kind]}`}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
+                  {ACTIONS[r.process]?.map((a) =>
+                    a.assign ? (
+                      <Link
+                        key={a.label}
+                        href={`/teacher/assign/${r.id}`}
+                        aria-label={`${a.label} ${r.subjectCode} ${r.studentName}`}
+                        className={`${buttonBase} ${BUTTON[a.kind]} block text-center`}
+                      >
+                        {a.label}
+                      </Link>
+                    ) : (
+                      <button
+                        key={a.label}
+                        type="button"
+                        disabled={a.kind === "wait"}
+                        className={`${buttonBase} ${BUTTON[a.kind]}`}
+                      >
+                        {a.label}
+                      </button>
+                    ),
+                  )}
                 </div>
               </li>
             );

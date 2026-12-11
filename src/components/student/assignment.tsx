@@ -3,13 +3,10 @@ import { notFound } from "next/navigation";
 import { MdArrowBack, MdAttachFile } from "react-icons/md";
 import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
+import { fileSize } from "@/src/lib/attachments";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateTime = new Intl.DateTimeFormat("th-TH", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Bangkok" });
-
-function fileSize(bytes: number): string {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 // หน้ารายละเอียดภาระงานที่ครูมอบหมาย: อยู่ใต้ rolePage("student") ซึ่งรอ params ภายใต้ Suspense ให้แล้ว
 // ค้นด้วย id + studentCode จาก session ในคำสั่งเดียว: id ของงานคนอื่นได้ 404 เหมือน id ที่ไม่มีอยู่ (ไม่บอกว่ามีงานนี้)
@@ -19,7 +16,8 @@ export async function Assignment({ user, params }: { user: User; params: Promise
   const a = await prisma.gradeAssignment.findFirst({
     where: { id, gradeRecord: { studentCode: user.studentCode } },
     select: {
-      details: true, dueAt: true, createdAt: true, attachmentName: true, attachmentSize: true,
+      details: true, dueAt: true, createdAt: true,
+      files: { select: { id: true, name: true, size: true }, orderBy: { createdAt: "asc" } },
       gradeRecord: {
         select: { subjectCode: true, subjectName: true, credit: true, teachers: true, year: true, semester: true, originalGrade: true },
       },
@@ -81,13 +79,22 @@ export async function Assignment({ user, params }: { user: User; params: Promise
         <p className="text-ink mt-2 text-sm leading-relaxed whitespace-pre-wrap break-words">{a.details}</p>
 
         <h2 className="text-ink mt-6 font-medium">ไฟล์แนบ</h2>
-        {a.attachmentName ? (
-          // shortcut: แสดงแค่ชื่อและขนาดไฟล์ ยังดาวน์โหลดไม่ได้ ต่อเมื่อเชื่อม Cloudflare R2 (signed URL)
-          <p className="border-line text-ink mt-2 inline-flex max-w-full items-center gap-2 border px-3 py-2 text-sm">
-            <MdAttachFile className="text-secondary size-4 shrink-0" />
-            <span className="truncate">{a.attachmentName}</span>
-            {a.attachmentSize !== null && <span className="text-muted shrink-0 text-xs">({fileSize(a.attachmentSize)})</span>}
-          </p>
+        {a.files.length > 0 ? (
+          // ลิงก์ไป route ที่เช็คสิทธิ์แล้ว redirect ไป signed URL ของ R2 (bucket ไม่มี URL สาธารณะ)
+          <ul className="mt-2 grid gap-2">
+            {a.files.map((f) => (
+              <li key={f.id}>
+                <a
+                  href={`/api/assignment-files/${f.id}`}
+                  className="border-line text-ink hover:border-brand hover:text-brand inline-flex max-w-full items-center gap-2 border px-3 py-2 text-sm"
+                >
+                  <MdAttachFile className="text-secondary size-4 shrink-0" />
+                  <span className="truncate">{f.name}</span>
+                  <span className="text-muted shrink-0 text-xs">({fileSize(f.size)})</span>
+                </a>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-muted mt-2 text-sm">ไม่มีไฟล์แนบ</p>
         )}

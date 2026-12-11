@@ -3,6 +3,7 @@ import { prisma } from "@/src/lib/prisma";
 import { GRADE_HEADERS } from "@/src/lib/grade-records";
 import { bangkokToday, getOpenPeriod } from "@/src/lib/open-period";
 import { getAccessToken, uploadXlsxToDrive } from "@/src/lib/google-drive";
+import { deleteObjects } from "@/src/lib/r2";
 import type { GradeRecord } from "@/src/generated/prisma/client";
 
 // เลขคงที่ของ advisory lock งานนี้: Schedules ส่งรอบเดียวกันซ้ำหรือรันซ้อนกันได้ ให้ทำทีละรอบ
@@ -59,8 +60,10 @@ export async function runGradeArchive(): Promise<string> {
     if (!period || bangkokToday() <= period.closeDate) return "ยังไม่ถึงเวลาเก็บถาวร";
     closeDate = period.closeDate;
     const closeDay = new Date(`${period.closeDate}T00:00:00Z`);
+    // key ของไฟล์แนบใน R2 ของแถวที่ลบ: ลบหลัง transaction commit แล้วเท่านั้น (rollback แล้วไฟล์ต้องยังอยู่)
+    const fileKeys: string[] = [];
 
-    return await prisma.$transaction(
+    const summary = await prisma.$transaction(
       async (tx) => {
         const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${ARCHIVE_LOCK}) AS locked`;
         if (!locked) return "มีอีกรอบกำลังเก็บถาวรอยู่";
@@ -79,9 +82,14 @@ export async function runGradeArchive(): Promise<string> {
         const fileName = `ปิดระบบ_${period.closeDate}.xlsx`;
         const file = await uploadXlsxToDrive(accessToken, fileName, buildArchiveXlsx(records));
         // process: "completed" ซ้ำใน where: แถวที่ถูกเปลี่ยนสถานะระหว่างนี้ไม่โดนลบ
+        const files = await tx.gradeAssignmentFile.findMany({
+          where: { assignment: { gradeRecord: { id: { in: records.map((r) => r.id) }, process: "completed" } } },
+          select: { key: true },
+        });
         const { count } = await tx.gradeRecord.deleteMany({
           where: { id: { in: records.map((r) => r.id) }, process: "completed" },
         });
+        fileKeys.push(...files.map((f) => f.key));
         await tx.gradeArchive.create({
           data: { success: true, closeDate: closeDay, rowCount: count, fileName, driveFileUrl: file.url },
         });
@@ -90,6 +98,8 @@ export async function runGradeArchive(): Promise<string> {
       // อัปโหลดไฟล์อยู่ใน transaction: เผื่อเวลาให้ Drive ตอบ (ค่าเริ่มต้นของ Prisma คือ 5 วินาที)
       { timeout: 120_000, maxWait: 10_000 },
     );
+    await deleteObjects(fileKeys);
+    return summary;
   } catch (e) {
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
     // บันทึก error ไม่ได้ (เช่น DB ล่ม) ก็ยัง throw error ต้นเหตุ ไม่ให้ error ตัวหลังกลบ

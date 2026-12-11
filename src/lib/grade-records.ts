@@ -4,6 +4,7 @@ import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import { checkSystemOpen } from "@/src/lib/open-period";
+import { deleteObjects } from "@/src/lib/r2";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
@@ -130,8 +131,12 @@ export async function deleteGradeRecord(id: unknown): Promise<{ ok: true } | Fai
 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
+  // ไฟล์แนบของงานใน R2 ไม่ลบตาม cascade: เก็บ key ไว้ลบหลังลบแถวสำเร็จ
+  const files = await prisma.gradeAssignmentFile.findMany({ where: { assignment: { gradeRecordId: checked } }, select: { key: true } });
   const { count } = await prisma.gradeRecord.deleteMany({ where: { id: checked } });
-  return count === 1 ? { ok: true } : fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
+  if (count !== 1) return fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
+  await deleteObjects(files.map((f) => f.key));
+  return { ok: true };
 }
 
 // นักเรียนยื่นคำร้องแก้ผลการเรียน: pending -> requested เฉพาะรายการของตัวเองและในช่วงเปิดระบบ

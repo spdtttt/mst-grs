@@ -128,28 +128,42 @@ model GradeRecord {
 }
 
 // งานที่ครูมอบหมายให้นักเรียนทำเพื่อแก้ผลการเรียน: หนึ่งรายการคงค้างมีงานได้ชิ้นเดียว (มอบหมายใหม่ = แก้แถวเดิม)
-// ไฟล์แนบเก็บใน Cloudflare R2: ตารางเก็บแค่ key ของ object กับข้อมูลไว้แสดง ช่อง attachment_* เป็น null พร้อมกัน = ไม่มีไฟล์แนบ
-// (CHECK constraint ใน migration) ลบ grade_records แล้วแถวนี้ลบตาม (cascade) แต่ไฟล์ใน R2 ไม่ลบตาม: ต้องลบ object เอง
+// ไฟล์แนบเก็บใน Cloudflare R2: ตารางเก็บแค่ key ของ object กับข้อมูลไว้แสดง อยู่ในตาราง grade_assignment_files (งานละหลายไฟล์, ไม่มีแถว = ไม่มีไฟล์แนบ)
+// ลบ grade_records แล้วแถวนี้ลบตาม (cascade) แต่ไฟล์ใน R2 ไม่ลบตาม: ต้องลบ object เอง
 model GradeAssignment {
-  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  gradeRecordId  String      @unique @map("grade_record_id") @db.Uuid
-  gradeRecord    GradeRecord @relation(fields: [gradeRecordId], references: [id], onDelete: Cascade)
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gradeRecordId String                @unique @map("grade_record_id") @db.Uuid
+  gradeRecord   GradeRecord           @relation(fields: [gradeRecordId], references: [id], onDelete: Cascade)
   // id ใน accounts ของครูผู้สอนที่ดูแลงานนี้: array แบบเดียวกับ grade_records.teachers (วิชาหนึ่งมีครูได้หลายคน)
   // array ทำ foreign key ไม่ได้: ลบบัญชีครูแล้ว id ยังค้างอยู่ในนี้ ต้องตรวจว่ามีบัญชีจริงตอนใช้
   // ต้องมีอย่างน้อย 1 คน (CHECK constraint ใน migration)
-  teacherIds     String[]    @map("teacher_ids") @db.Uuid
-  details        String // รายละเอียดงานที่ครูพิมพ์
-  dueAt          DateTime    @map("due_at") @db.Timestamptz // กำหนดส่ง
-  attachmentKey  String?     @map("attachment_key") // key ของ object ใน R2
-  attachmentName String?     @map("attachment_name") // ชื่อไฟล์เดิมตอนอัปโหลด ใช้แสดงและตั้งชื่อตอนดาวน์โหลด
-  attachmentSize Int?        @map("attachment_size") // bytes
-  attachmentType String?     @map("attachment_type") // MIME type เช่น application/pdf
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  teacherIds    String[]              @map("teacher_ids") @db.Uuid
+  details       String // รายละเอียดงานที่ครูพิมพ์
+  dueAt         DateTime              @map("due_at") @db.Timestamptz // กำหนดส่ง
+  files         GradeAssignmentFile[]
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz
 
   // GIN: ค้นงานของครูคนหนึ่งด้วย teacher_ids @> ARRAY[id] (Prisma: { teacherIds: { has: id } })
   @@index([teacherIds], type: Gin)
   @@map("grade_assignments")
+}
+
+// ไฟล์แนบของงาน (งานละหลายไฟล์) ตัวไฟล์อยู่ใน Cloudflare R2 bucket ส่วนตัว ดาวน์โหลดผ่าน signed URL อายุสั้นเท่านั้น (src/lib/r2.ts)
+// ลบงานแล้วแถวนี้ลบตาม (cascade) แต่ object ใน R2 ไม่ลบตาม: โค้ดที่ลบ grade_records ต้องลบ object เอง
+// ขนาดไม่เกิน 10 MB และชื่อไม่ว่าง (CHECK constraint ใน migration)
+model GradeAssignmentFile {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignmentId String          @map("assignment_id") @db.Uuid
+  assignment   GradeAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  key          String          @unique // key ของ object ใน R2
+  name         String // ชื่อไฟล์เดิมตอนอัปโหลด ใช้แสดงและตั้งชื่อตอนดาวน์โหลด
+  size         Int // bytes
+  type         String // MIME type เช่น application/pdf
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([assignmentId])
+  @@map("grade_assignment_files")
 }
 
 // ช่วงวันที่เปิดระบบให้ role อื่นที่ไม่ใช่ admin ใช้งาน (ดู src/lib/open-period.ts) มีแถวเดียว id = 1

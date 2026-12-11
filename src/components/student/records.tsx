@@ -12,7 +12,7 @@ async function AssignmentList({ studentCode }: { studentCode: string | null }): 
     ? await prisma.gradeAssignment.findMany({
         where: { gradeRecord: { studentCode, process: "assigned" } },
         select: {
-          id: true, dueAt: true, attachmentName: true,
+          id: true, dueAt: true, files: { select: { id: true, name: true }, orderBy: { createdAt: "asc" } },
           gradeRecord: { select: { subjectCode: true, subjectName: true, teachers: true, year: true, semester: true, process: true } },
         },
         orderBy: { dueAt: "asc" },
@@ -57,11 +57,15 @@ async function AssignmentList({ studentCode }: { studentCode: string | null }): 
                     </dd>
                   </div>
                 </dl>
-                {a.attachmentName && (
-                  <p className="text-secondary mt-3 flex items-center gap-1 text-xs">
-                    <MdAttachFile className="size-4 shrink-0" />
-                    <span className="truncate">{a.attachmentName}</span>
-                  </p>
+                {a.files.length > 0 && (
+                  <ul className="mt-3 grid gap-1" aria-label="ไฟล์แนบ">
+                    {a.files.map((f) => (
+                      <li key={f.id} className="text-secondary flex items-center gap-1 text-xs">
+                        <MdAttachFile className="size-4 shrink-0" />
+                        <span className="truncate">{f.name}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
               <Link
