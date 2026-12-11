@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/src/lib/auth/session";
 import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
 import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { checkSystemOpen } from "@/src/lib/open-period";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
@@ -109,4 +110,23 @@ export async function deleteGradeRecord(id: unknown): Promise<{ ok: true } | Fai
   if (typeof checked !== "string") return checked;
   const { count } = await prisma.gradeRecord.deleteMany({ where: { id: checked } });
   return count === 1 ? { ok: true } : fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
+}
+
+// นักเรียนยื่นคำร้องแก้ผลการเรียน: pending -> requested เฉพาะรายการของตัวเองและในช่วงเปิดระบบ
+// เงื่อนไขทั้งหมดอยู่ใน where ของคำสั่งเดียว: แถวของคนอื่นหรือที่ยื่นไปแล้วไม่โดนแตะ (กดซ้ำ/สองแท็บพร้อมกันก็เปลี่ยนครั้งเดียว)
+export async function requestGradeRecord(id: unknown): Promise<{ ok: true } | Failure> {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
+  if (user.role !== "student" || !user.studentCode) return fail(403, "ไม่มีสิทธิ์ยื่นคำร้อง");
+  const closed = await checkSystemOpen(user.role);
+  if (closed) return fail(403, closed);
+
+  const NOT_REQUESTABLE = "ยื่นคำร้องรายการนี้ไม่ได้ อาจยื่นไปแล้ว กรุณาโหลดหน้าใหม่";
+  const checked = checkId(id);
+  if (typeof checked !== "string") return fail(404, NOT_REQUESTABLE);
+  const { count } = await prisma.gradeRecord.updateMany({
+    where: { id: checked, studentCode: user.studentCode, process: "pending" },
+    data: { process: "requested", requestedAt: new Date() },
+  });
+  return count === 1 ? { ok: true } : fail(409, NOT_REQUESTABLE);
 }

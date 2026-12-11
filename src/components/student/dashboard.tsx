@@ -1,29 +1,10 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import type { User } from "@/src/lib/auth/session";
-import type { Status } from "@/src/lib/domain";
 import { prisma } from "@/src/lib/prisma";
 import { ProcessDetail, type ProcessStep } from "@/src/components/student/process-detail";
-
-// ป้ายสถานะและปุ่มของแต่ละขั้น: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
-// shortcut: ปุ่ม "ยื่นคำร้อง" และ "รายละเอียด" ยังไม่ทำอะไร (ยังไม่เชื่อมหลังบ้าน) ต่อเมื่อมี Server Action ของนักเรียน
-const STATUS: Record<Status, { label: string; badge: string; action: string; kind: "primary" | "detail" | "wait" }> = {
-  pending: { label: "ยังไม่ยื่นคำร้อง", badge: "bg-gray-100 text-secondary", action: "ยื่นคำร้อง", kind: "primary" },
-  requested: { label: "ยื่นคำร้องแล้ว", badge: "bg-warning-soft text-status-amber", action: "รอมอบหมายงาน", kind: "wait" },
-  assigned: { label: "มอบหมายงานแล้ว", badge: "bg-info-soft text-status-blue", action: "ดูรายละเอียด", kind: "detail" },
-  submitted: { label: "ส่งงานแล้ว", badge: "bg-info-soft text-status-blue", action: "รอคุณครูส่งผล", kind: "wait" },
-  teacher_approved: { label: "คุณครูส่งผลแล้ว", badge: "bg-warning-soft text-status-amber", action: "รอฝ่ายวัดผล", kind: "wait" },
-  completed: { label: "เสร็จสิ้น", badge: "bg-success-soft text-status-green", action: "ดูรายละเอียด", kind: "detail" },
-};
-
-const BUTTON: Record<"primary" | "detail" | "wait", string> = {
-  primary: "bg-brand text-white hover:bg-brand-hover cursor-pointer",
-  detail: "border border-brand text-brand hover:bg-brand-soft cursor-pointer",
-  wait: "bg-gray-100 text-muted cursor-not-allowed",
-};
-const buttonBase =
-  "w-full px-4 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand desk:w-40";
-
-const dateTime = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
+import { RequestButton } from "@/src/components/student/request-button";
+import { BUTTON, STATUS, buttonBase, dateTime } from "@/src/components/student/status";
 
 // อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("student") และกรองด้วย studentCode จาก session เท่านั้น (ไม่รับจาก URL)
 async function RecordList({ studentCode }: { studentCode: string | null }): Promise<React.JSX.Element> {
@@ -33,7 +14,7 @@ async function RecordList({ studentCode }: { studentCode: string | null }): Prom
         select: {
           id: true, subjectCode: true, subjectName: true, credit: true, teachers: true, year: true, semester: true,
           originalGrade: true, newGrade: true, process: true, createdAt: true, requestedAt: true, assignedAt: true,
-          submittedAt: true, teacherApprovedAt: true, completedAt: true,
+          submittedAt: true, teacherApprovedAt: true, completedAt: true, assignment: { select: { id: true } },
         },
         orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }],
       })
@@ -104,8 +85,19 @@ async function RecordList({ studentCode }: { studentCode: string | null }): Prom
                     grade={r.newGrade ? `${r.originalGrade} → ${r.newGrade}` : r.originalGrade}
                     steps={steps}
                   />
+                ) : r.process === "pending" ? (
+                  <RequestButton
+                    id={r.id}
+                    subject={`${r.subjectCode} ${r.subjectName}`}
+                    className={`${buttonBase} ${BUTTON.primary}`}
+                  />
+                ) : r.process === "assigned" && r.assignment ? (
+                  <Link href={`/std/assignments/${r.assignment.id}`} className={`${buttonBase} ${BUTTON.detail} block text-center`}>
+                    {s.action}
+                  </Link>
                 ) : (
-                  <button type="button" disabled={s.kind === "wait"} className={`${buttonBase} ${BUTTON[s.kind]}`}>
+                  // assigned ที่ยังไม่มีแถวใน grade_assignments (ข้อมูลไม่ครบ) ก็กดไม่ได้เหมือนปุ่มรอ
+                  <button type="button" disabled className={`${buttonBase} ${BUTTON.wait}`}>
                     {s.action}
                   </button>
                 )}

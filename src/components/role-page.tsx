@@ -9,11 +9,14 @@ import type { SearchParams } from "@/src/lib/paging";
 
 // role มาจาก session ฝั่ง backend: เข้าหน้าของ role อื่นจะถูกส่งกลับหน้าของตัวเอง
 // searchParams ส่งต่อให้หน้าที่กรอง/แบ่งหน้าตารางฝั่ง server (หน้าอื่นไม่ต้องรับ)
+// params: ค่าจาก dynamic segment เช่น [id] ต้อง await ภายใต้ Suspense ข้างล่าง (cacheComponents ไม่มี generateStaticParams)
+type Params = Promise<Record<string, string>>;
+
 export function rolePage(
   role: Role,
-  Page: ComponentType<{ user: User; searchParams: SearchParams }>,
-): (props: { searchParams: SearchParams }) => React.JSX.Element {
-  async function Guard({ searchParams }: { searchParams: SearchParams }): Promise<React.JSX.Element> {
+  Page: ComponentType<{ user: User; searchParams: SearchParams; params: Params }>,
+): (props: { searchParams: SearchParams; params: Params }) => React.JSX.Element {
+  async function Guard({ searchParams, params }: { searchParams: SearchParams; params: Params }): Promise<React.JSX.Element> {
     const user = await getCurrentUser();
     if (!user) redirect("/login");
     if (user.role !== role) redirect(ROLE_HOME[user.role]);
@@ -23,14 +26,14 @@ export function rolePage(
     if (closed) return <SystemClosed message={closed} />;
     return (
       <ResetOnNavigate>
-        <Page user={user} searchParams={searchParams} />
+        <Page user={user} searchParams={searchParams} params={params} />
       </ResetOnNavigate>
     );
   }
-  return function RolePage({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
+  return function RolePage({ searchParams, params }: { searchParams: SearchParams; params: Params }): React.JSX.Element {
     return (
       <Suspense fallback={<p className="p-8 text-gray-400">กำลังโหลด...</p>}>
-        <Guard searchParams={searchParams} />
+        <Guard searchParams={searchParams} params={params} />
       </Suspense>
     );
   };
