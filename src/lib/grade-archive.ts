@@ -12,11 +12,14 @@ const IMPORTED_AT = "วันที่นำเข้า";
 const NEW_GRADE = "ผลการเรียนหลังแก้";
 const STEP_AT = ["วันที่ยื่นคำร้อง", "วันที่มอบหมายครู", "วันที่ส่งงาน", "วันที่ครูอนุมัติ", "วันที่แก้ไขเสร็จ"] as const;
 const TEACHER_IDS = "รหัสบัญชีครูผู้สอน";
-const HEADERS = [...GRADE_HEADERS, NEW_GRADE, ...STEP_AT, IMPORTED_AT, TEACHER_IDS];
+// ไฟล์ที่ครูดาวน์โหลด (หน้า /teacher/export): ไม่มีคอลัมน์ภายในระบบ (วันที่นำเข้า, รหัสบัญชีครู)
+export const REPORT_HEADERS = [...GRADE_HEADERS, NEW_GRADE, ...STEP_AT];
+const HEADERS = [...REPORT_HEADERS, IMPORTED_AT, TEACHER_IDS];
 
 // หัวคอลัมน์และลำดับเดียวกับไฟล์นำเข้า (GRADE_HEADERS): เอาไฟล์นี้นำเข้ากลับผ่านหน้า admin/import ได้
 // คอลัมน์ที่ไม่ได้อยู่ใน GRADE_HEADERS ต่อท้าย: ตอนนำเข้าคอลัมน์เกินถูกข้าม
-export function buildArchiveXlsx(records: GradeRecord[]): Uint8Array {
+// headers: คอลัมน์ที่จะใส่ในไฟล์ ตามลำดับ (ค่าเริ่มต้น = ไฟล์เก็บถาวรขึ้น Google Drive ครบทุกคอลัมน์)
+export function buildArchiveXlsx(records: GradeRecord[], headers: string[] = HEADERS): Uint8Array {
   const dateTime = new Intl.DateTimeFormat("th-TH", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Bangkok" });
   const rows = records.map((r) => {
     const cells: Record<string, string | number> = {
@@ -40,9 +43,9 @@ export function buildArchiveXlsx(records: GradeRecord[]): Uint8Array {
       // id ในบัญชี ลำดับเดียวกับ "ครูผู้สอน" (นำเข้ากลับไม่ได้ใช้: ระบุตัวจากชื่อใหม่)
       [TEACHER_IDS]: r.teacherIds.join(" "),
     };
-    return HEADERS.map((h) => cells[h]);
+    return headers.map((h) => cells[h]);
   });
-  const sheet = XLSX.utils.aoa_to_sheet([HEADERS, ...rows]);
+  const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "completed");
   return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Uint8Array;
