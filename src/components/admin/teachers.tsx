@@ -4,6 +4,7 @@ import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { AccountImport } from "@/src/components/admin/account-import";
 import { TeacherForm } from "@/src/components/admin/teacher-form";
 import { TeacherTable } from "@/src/components/admin/teacher-table";
+import { Loading, TableSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 // ไม่ส่งเลขบัตรและ hash รหัสผ่านไปที่ client: ส่งแค่ว่าตั้งรหัสผ่านแล้วหรือยัง
@@ -45,7 +46,7 @@ export default function Teachers(): React.JSX.Element {
         <AccountImport role="teacher" headers={IMPORT_HEADERS.teacher} />
       </section>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายชื่อ...</p>}>
+        <Suspense fallback={<Loading><TableSkeleton /></Loading>}>
           <TeacherList />
         </Suspense>
       </section>

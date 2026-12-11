@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { OpenPeriodForm } from "@/src/components/admin/open-period-form";
 import { bangkokToday, closedMessage, formatThaiDate, getOpenPeriod } from "@/src/lib/open-period";
 import { prisma } from "@/src/lib/prisma";
+import { Loading, CardSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 async function OpenPeriodSection(): Promise<React.JSX.Element> {
@@ -83,12 +84,12 @@ export default function Setting(): React.JSX.Element {
         </p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลด...</p>}>
+        <Suspense fallback={<Loading><CardSkeleton lines={2} /></Loading>}>
           <OpenPeriodSection />
         </Suspense>
       </section>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลด...</p>}>
+        <Suspense fallback={<Loading><CardSkeleton lines={1} /></Loading>}>
           <ArchiveSection />
         </Suspense>
       </section>

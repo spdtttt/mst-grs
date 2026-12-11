@@ -8,6 +8,7 @@ import { ProcessDetail, type ProcessStep } from "@/src/components/student/proces
 import { RequestButton } from "@/src/components/student/request-button";
 import { BUTTON, STATUS, buttonBase, dateTime } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
+import { Loading, ListSkeleton } from "@/src/components/skeleton";
 
 // ลำดับที่แสดง (และลำดับในตัวกรอง): งานที่นักเรียนต้องทำก่อน (assigned, pending) อยู่บน
 // requested ไม่ได้ระบุในลำดับที่ได้รับมา: วางต่อจาก pending เพราะเป็นขั้นถัดไปของมัน
@@ -139,7 +140,7 @@ export default function Dashboard({ user, searchParams }: { user: User; searchPa
         <p className="text-xl text-[#4e5155] font-medium">หน้าหลัก</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+        <Suspense fallback={<Loading><ListSkeleton filter /></Loading>}>
           <RecordList studentCode={user.studentCode} searchParams={searchParams} />
         </Suspense>
       </section>

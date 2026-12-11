@@ -3,6 +3,7 @@ import type { User } from "@/src/lib/auth/session";
 import type { Status } from "@/src/lib/domain";
 import { prisma } from "@/src/lib/prisma";
 import { STATUS } from "@/src/components/student/status";
+import { Loading, StatsSkeleton } from "@/src/components/skeleton";
 
 // ลำดับขั้นตอนตามจริง: แถบแยกตามสถานะอ่านจากบนลงล่างเป็นลำดับเดียวกับงาน
 const STEPS: Status[] = ["pending", "requested", "assigned", "submitted", "teacher_approved", "completed"];
@@ -140,7 +141,7 @@ export function Overview({ user }: { user: User }): React.JSX.Element {
         <p className="text-xl text-[#4e5155] font-medium">ภาพรวมสถิติ</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดสถิติ...</p>}>
+        <Suspense fallback={<Loading><StatsSkeleton /></Loading>}>
           <Stats accountId={user.id} />
         </Suspense>
       </section>

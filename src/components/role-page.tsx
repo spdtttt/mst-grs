@@ -6,15 +6,19 @@ import { ResetOnNavigate } from "@/src/components/reset-on-navigate";
 import { SystemClosed } from "@/src/components/system-closed";
 import { checkSystemOpen } from "@/src/lib/open-period";
 import type { SearchParams } from "@/src/lib/paging";
+import { PageSkeleton } from "@/src/components/skeleton";
 
 // role มาจาก session ฝั่ง backend: เข้าหน้าของ role อื่นจะถูกส่งกลับหน้าของตัวเอง
 // searchParams ส่งต่อให้หน้าที่กรอง/แบ่งหน้าตารางฝั่ง server (หน้าอื่นไม่ต้องรับ)
 // params: ค่าจาก dynamic segment เช่น [id] ต้อง await ภายใต้ Suspense ข้างล่าง (cacheComponents ไม่มี generateStaticParams)
 type Params = Promise<Record<string, string>>;
 
+// skeleton: โครงทั้งหน้าระหว่างเช็ค session = <PageSkeleton> + ชิ้นเดียวกับ fallback ใน Suspense ของหน้า (รูปร่างไม่เปลี่ยนกลางทาง)
+// ไม่ส่ง = หัวข้อหน้าอย่างเดียว
 export function rolePage(
   role: Role,
   Page: ComponentType<{ user: User; searchParams: SearchParams; params: Params }>,
+  skeleton?: React.ReactNode,
 ): (props: { searchParams: SearchParams; params: Params }) => React.JSX.Element {
   async function Guard({ searchParams, params }: { searchParams: SearchParams; params: Params }): Promise<React.JSX.Element> {
     const user = await getCurrentUser();
@@ -32,7 +36,7 @@ export function rolePage(
   }
   return function RolePage({ searchParams, params }: { searchParams: SearchParams; params: Params }): React.JSX.Element {
     return (
-      <Suspense fallback={<p className="p-8 text-gray-400">กำลังโหลด...</p>}>
+      <Suspense fallback={skeleton ?? <PageSkeleton />}>
         <Guard searchParams={searchParams} params={params} />
       </Suspense>
     );

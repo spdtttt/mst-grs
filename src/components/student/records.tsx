@@ -4,6 +4,7 @@ import { MdAttachFile } from "react-icons/md";
 import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { BUTTON, STATUS, buttonBase, dateTime } from "@/src/components/student/status";
+import { Loading, ListSkeleton } from "@/src/components/skeleton";
 
 // ภาระงานที่ยังต้องทำ: เฉพาะรายการที่อยู่ในสถานะ assigned (ส่งงานแล้วหรือขั้นถัดไปไม่แสดง) เรียงตามกำหนดส่งที่ใกล้ที่สุดก่อน
 // อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("student") และกรองด้วย studentCode จาก session เท่านั้น (ไม่รับจาก URL)
@@ -89,7 +90,7 @@ export default function Records({ user }: { user: User }): React.JSX.Element {
         <p className="text-xl text-[#4e5155] font-medium">งานที่คุณครูมอบหมายแล้ว</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+        <Suspense fallback={<Loading><ListSkeleton /></Loading>}>
           <AssignmentList studentCode={user.studentCode} />
         </Suspense>
       </section>

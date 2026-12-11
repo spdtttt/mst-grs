@@ -3,6 +3,7 @@ import { MdFileDownload } from "react-icons/md";
 import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
 import { BUTTON, buttonBase, dateTime } from "@/src/components/student/status";
+import { Loading, ExportSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("teacher") และกรองด้วย id ของบัญชีใน session เท่านั้น (ไม่รับจาก URL)
 // เงื่อนไขและลำดับเดียวกับไฟล์ที่ดาวน์โหลด (src/app/api/teacher-export/route.ts): ตารางนี้คือตัวอย่างของไฟล์
@@ -93,7 +94,7 @@ export function Export({ user }: { user: User }): React.JSX.Element {
         <p className="text-xl text-[#4e5155] font-medium">ส่งออกไฟล์ผล</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+        <Suspense fallback={<Loading><ExportSkeleton /></Loading>}>
           <CompletedList accountId={user.id} />
         </Suspense>
       </section>

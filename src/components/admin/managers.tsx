@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { prisma } from "@/src/lib/prisma";
 import { ManagerForm } from "@/src/components/admin/manager-form";
 import { ManagerTable } from "@/src/components/admin/manager-table";
+import { Loading, TableSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 async function ManagerList(): Promise<React.JSX.Element> {
@@ -35,7 +36,7 @@ export default function Managers(): React.JSX.Element {
         <ManagerForm />
       </section>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายชื่อ...</p>}>
+        <Suspense fallback={<Loading><TableSkeleton /></Loading>}>
           <ManagerList />
         </Suspense>
       </section>

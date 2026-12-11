@@ -6,6 +6,7 @@ import { IMPORT_HEADERS } from "@/src/lib/accounts/parse-rows";
 import { StudentForm } from "@/src/components/admin/student-form";
 import { AccountImport } from "@/src/components/admin/account-import";
 import { ClearStudentsButton, StudentTable, type StudentRowData } from "@/src/components/admin/student-table";
+import { Loading, TableSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 // กรองชั้น/ห้อง/ค้นหาและแบ่งหน้าฝั่ง server จาก query string (ไม่ส่งเลขบัตรไปด้วย)
@@ -64,7 +65,7 @@ export default function Students({ searchParams }: { searchParams: SearchParams 
         <AccountImport role="student" headers={IMPORT_HEADERS.student} />
       </section>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายชื่อ...</p>}>
+        <Suspense fallback={<Loading><TableSkeleton /></Loading>}>
           <StudentList searchParams={searchParams} />
         </Suspense>
       </section>

@@ -3,6 +3,7 @@ import { prisma } from "@/src/lib/prisma";
 import { IS_ACADEMIC } from "@/src/lib/accounts/academics";
 import { AcademicForm } from "@/src/components/admin/academic-form";
 import { AcademicTable } from "@/src/components/admin/academic-table";
+import { Loading, AdminListSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 // 2 query ยิงพร้อมกัน: รายชื่อฝ่ายวัดผล และครูที่ยังเลือกได้ (ไม่ส่งเลขบัตร/hash รหัสผ่านไปที่ client)
@@ -54,7 +55,16 @@ export default function Academics(): React.JSX.Element {
         <p className="text-xl text-[#4e5155] font-medium">รายชื่อฝ่ายวัดผล</p>
       </header>
       {/* ฟอร์มอยู่ใน Suspense ด้วย: รายชื่อครูที่เลือกได้มาจาก DB */}
-      <Suspense fallback={<p className="text-muted mt-6 text-sm">กำลังโหลด...</p>}>
+      {/* ฟอร์มและตารางอยู่ใน Suspense เดียวกัน: โครงหน้ามีทั้งสองอย่าง */}
+      <Suspense
+        fallback={
+          <div className="mt-6">
+            <Loading>
+              <AdminListSkeleton importBox={false} />
+            </Loading>
+          </div>
+        }
+      >
         <AcademicSection />
       </Suspense>
     </main>

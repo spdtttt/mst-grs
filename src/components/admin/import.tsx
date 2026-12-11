@@ -5,6 +5,7 @@ import { PAGE_SIZE, likePattern, pageOf, param, type SearchParams } from "@/src/
 import { GRADE_HEADERS } from "@/src/lib/grade-records";
 import { AccountImport } from "@/src/components/admin/account-import";
 import { GradeRecordTable, type GradeRecordRowData } from "@/src/components/admin/grade-record-table";
+import { Loading, TableSkeleton } from "@/src/components/skeleton";
 
 // อ่าน DB ตรงๆ ได้: หน้านี้อยู่ใต้ rolePage("admin") ซึ่งส่ง role อื่นออกไปก่อนเรนเดอร์
 // กรองภาคเรียน/สถานะ/ค้นหาและแบ่งหน้าฝั่ง server จาก query string
@@ -73,7 +74,7 @@ export default function Import({ searchParams }: { searchParams: SearchParams })
         <AccountImport role="grade" headers={GRADE_HEADERS} />
       </section>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+        <Suspense fallback={<Loading><TableSkeleton /></Loading>}>
           <GradeRecordList searchParams={searchParams} />
         </Suspense>
       </section>

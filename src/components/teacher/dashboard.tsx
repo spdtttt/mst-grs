@@ -7,6 +7,7 @@ import { param, type SearchParams } from "@/src/lib/paging";
 import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
 import { ReceiveButton, SubmitGradeButton } from "@/src/components/teacher/record-actions";
+import { Loading, ListSkeleton } from "@/src/components/skeleton";
 
 // ลำดับที่แสดง: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
 const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
@@ -149,7 +150,7 @@ export function Dashboard({ user, searchParams }: { user: User; searchParams: Se
         <p className="text-xl text-[#4e5155] font-medium">หน้าหลัก</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<p className="text-muted text-sm">กำลังโหลดรายการ...</p>}>
+        <Suspense fallback={<Loading><ListSkeleton filter /></Loading>}>
           <RecordList accountId={user.id} searchParams={searchParams} />
         </Suspense>
       </section>
