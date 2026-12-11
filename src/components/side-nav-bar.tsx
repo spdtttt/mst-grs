@@ -101,8 +101,10 @@ export const SideNavBar = ({ user }: { user: User }) => {
   const fade = `transition-opacity duration-250 ${expanded ? "" : "lg:opacity-0"}`;
   const pathname = usePathname();
   // ไฮไลต์เมนูที่กดทันที ไม่ต้องรอ server ตอบ: ผูกกับ pathname ตอนกด เปลี่ยนหน้าเสร็จก็กลับไปใช้ pathname เอง
-  const [clicked, setClicked] = useState({ from: pathname, href: pathname });
-  const current = clicked.from === pathname ? clicked.href : pathname;
+  const [clicked, setClicked] = useState<{ from: string; href: string } | null>(null);
+  // เปลี่ยนหน้าแล้ว (ทางไหนก็ได้) ลืมการกดทิ้ง: ไม่งั้นกลับมาที่ pathname เดิมด้วยลิงก์อื่น เมนูที่เคยกดจะ active ผิด
+  if (clicked && clicked.from !== pathname) setClicked(null);
+  const current = clicked?.from === pathname ? clicked.href : pathname;
   const home = ROLE_HOME[user.role];
 
   useEffect(() => {
