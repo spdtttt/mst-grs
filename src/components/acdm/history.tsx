@@ -1,15 +1,8 @@
-import type { User } from "@/src/lib/auth/session";
-import LogoutButton from "../auth/logout-button";
-
-export default function History({ user }: { user: User }) {
+export default function History(): React.JSX.Element {
   return (
-    <main className="mx-auto w-full max-w-5xl p-6 sm:p-10">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-gray-500">ประวัติ</p>
-          <h1 className="text-2xl font-semibold">{user.fullName}</h1>
-        </div>
-        <LogoutButton />
+    <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
+      <header>
+        <p className="text-xl text-[#4e5155] font-medium">ประวัติการอนุมัติผลการเรียน</p>
       </header>
     </main>
   );
