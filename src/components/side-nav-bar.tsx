@@ -44,7 +44,7 @@ const MENUS: Record<Role, NavItem[]> = {
     { label: "รายการคงค้าง", href: "/acdm/records", icon: MdEditNote },
     { label: "ประวัติการแก้ไขผลการเรียน", href: "/acdm/history", icon: MdHistory },
     { label: "ภาพรวมสถิติ", href: "/acdm/overview", icon: IoIosStats },
-    { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/acdm/not-completed-students", icon: LuClipboardList },
+    { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/acdm/incompleted-students", icon: LuClipboardList },
     { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/acdm/completed-students", icon: FaCircleCheck },
   ],
   admin: [
