@@ -40,11 +40,9 @@ const MENUS: Record<Role, NavItem[]> = {
     { label: "ส่งออกข้อมูล", href: "/teacher/export", icon: MdFileDownload },
   ],
   academic: [
-    { label: "แดชบอร์ด", href: "/acdm/dashboard", icon: MdApps },
     { label: "รายการรออนุมัติ", href: "/acdm/waiting-list", icon: IoListSharp },
     { label: "รายการคงค้าง", href: "/acdm/records", icon: MdEditNote },
     { label: "ประวัติการแก้ไขผลการเรียน", href: "/acdm/history", icon: MdHistory },
-    { label: "ส่งออกข้อมูล", href: "/acdm/export", icon: MdFileDownload },
     { label: "ภาพรวมสถิติ", href: "/acdm/overview", icon: IoIosStats },
     { label: "รายชื่อนักเรียนที่ยังไม่เรียบร้อย", href: "/acdm/not-completed-students", icon: LuClipboardList },
     { label: "รายชื่อนักเรียนที่เรียบร้อยแล้ว", href: "/acdm/completed-students", icon: FaCircleCheck },

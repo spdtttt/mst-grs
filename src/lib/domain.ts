@@ -29,7 +29,7 @@ export const ROLE_HOME: Record<Role, string> = {
 export const ROLE_LANDING: Record<Role, string> = {
     student: "/std/dashboard",
     teacher: "/teacher/dashboard",
-    academic: "/acdm/dashboard",
+    academic: "/acdm/waiting-list",
     admin: "/admin/students",
     manager: "/manager/overview",
 };
