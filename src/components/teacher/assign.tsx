@@ -26,7 +26,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
       subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true, rollNumber: true,
       year: true, semester: true, originalGrade: true, process: true,
       assignment: {
-        select: { details: true, dueAt: true, files: { select: { id: true, name: true, size: true }, orderBy: { createdAt: "asc" } } },
+        select: { details: true, dueAt: true, updatedAt: true, files: { select: { id: true, name: true, size: true }, orderBy: { createdAt: "asc" } } },
       },
     },
   });
@@ -91,6 +91,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
             details: r.assignment?.details ?? "",
             dueAt: r.assignment ? bangkokLocal(r.assignment.dueAt) : "",
             files: r.assignment?.files ?? [],
+            version: r.assignment?.updatedAt.toISOString() ?? "",
           }}
         />
       </section>

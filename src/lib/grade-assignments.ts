@@ -80,10 +80,13 @@ export async function prepareUploads(
 // ขั้นที่ 2: บันทึกงาน + รายชื่อไฟล์ แล้วเปลี่ยนสถานะเป็น assigned
 // input: details, dueAt ("YYYY-MM-DDTHH:mm" เวลาไทย), keepFileIds (ไฟล์เดิมที่ยังเก็บไว้), newFiles (ที่อัปโหลดจากขั้นที่ 1)
 // from: สถานะตอนเปิดฟอร์ม (requested = มอบหมายงาน, submitted = มอบหมายงานเพิ่ม, assigned = แก้ไขงาน)
+// version: updatedAt ของงานตอนเปิดฟอร์ม (ISO) ใช้ตอนแก้ไขงาน: สถานะไม่เปลี่ยน from อย่างเดียวจึงกันการบันทึกทับกันไม่ได้
 export async function saveAssignment(recordId: unknown, input: unknown): Promise<{ ok: true } | Failure> {
   const user = await requireTeacher();
   if ("ok" in user) return user;
-  const raw = (input ?? {}) as { details?: unknown; dueAt?: unknown; keepFileIds?: unknown; newFiles?: unknown; from?: unknown };
+  const raw = (input ?? {}) as {
+    details?: unknown; dueAt?: unknown; keepFileIds?: unknown; newFiles?: unknown; from?: unknown; version?: unknown;
+  };
   const id = checkId(recordId);
   const from = checkFrom(raw.from);
   if (typeof id !== "string" || !from) return fail(404, NOT_ASSIGNABLE);
@@ -123,6 +126,7 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   const now = new Date();
   const TOO_MANY = fail(400, `แนบไฟล์ได้ไม่เกิน ${MAX_FILES} ไฟล์`);
   const ALREADY_ATTACHED = fail(400, "ไฟล์แนบซ้ำกับไฟล์เดิม กรุณาเลือกไฟล์ใหม่");
+  const STALE = fail(409, "มีการแก้ไขงานนี้ไปก่อนแล้ว กรุณาโหลดหน้าใหม่แล้วแก้อีกครั้ง");
   // คืน key ของไฟล์ที่เอาออก (ลบจาก R2 หลัง commit) หรือ Failure; throw ใน transaction เพื่อ rollback ทุกอย่างที่ทำไปแล้ว
   const saved = await prisma.$transaction(async (tx): Promise<string[] | Failure> => {
     // เงื่อนไขสิทธิ์และสถานะ (from) ซ้ำใน where: ครูสองคนกดพร้อมกันหรือสถานะเปลี่ยนระหว่างนี้ เปลี่ยนได้ครั้งเดียว
@@ -133,6 +137,13 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
       data: from === "assigned" ? { process: "assigned" } : { process: "assigned", assignedAt: now, submittedAt: null },
     });
     if (count !== 1) return fail(409, NOT_ASSIGNABLE);
+    // แก้ไขงาน: ครูอีกคน/อีกแท็บบันทึกไปหลังเปิดฟอร์มนี้ (updatedAt เปลี่ยน) ห้ามทับ ไม่งั้นไฟล์ที่เขาเพิ่งแนบจะไม่อยู่ใน keepFileIds และถูกลบ
+    // อ่านหลัง updateMany (แถวถูกล็อกแล้ว): สองคนกดพร้อมกัน คนที่สองรอจนคนแรก commit แล้วเห็น updatedAt ใหม่
+    // @updatedAt ของ Prisma เก็บละเอียดระดับ ms เท่ากับ Date ของ JS: เทียบ getTime() ตรงๆ ได้
+    if (from === "assigned") {
+      const current = await tx.gradeAssignment.findUnique({ where: { gradeRecordId: id }, select: { updatedAt: true } });
+      if (!current || typeof raw.version !== "string" || current.updatedAt.getTime() !== Date.parse(raw.version)) throw STALE;
+    }
     // ไฟล์เดิมอ่านหลัง updateMany (แถว grade_records ถูกล็อกแล้ว): คำขอที่ค้างมานานไม่ใช้รายการไฟล์ที่ล้าสมัย
     const existing = await tx.gradeAssignmentFile.findMany({
       where: { assignment: { gradeRecordId: id } },
@@ -154,6 +165,7 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   }).catch((e: unknown): Failure => {
     if (e === TOO_MANY) return TOO_MANY;
     if (e === ALREADY_ATTACHED) return ALREADY_ATTACHED;
+    if (e === STALE) return STALE;
     throw e;
   });
   if (!Array.isArray(saved)) return saved;
