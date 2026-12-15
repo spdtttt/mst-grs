@@ -15,7 +15,8 @@ function bangkokLocal(d: Date): string {
 }
 
 // หน้ามอบหมายงาน /teacher/assign/[id] (id ของ grade_records): อยู่ใต้ rolePage("teacher") ซึ่งรอ params ภายใต้ Suspense ให้แล้ว
-// เปิดได้เฉพาะรายการที่ครูคนนี้เป็นครูผู้สอนและสถานะ requested (มอบหมายงาน) หรือ submitted (มอบหมายงานเพิ่ม = แก้งานเดิม)
+// เปิดได้เฉพาะรายการที่ครูคนนี้เป็นครูผู้สอนและสถานะ requested (มอบหมายงาน), submitted (มอบหมายงานเพิ่ม = แก้งานเดิม)
+// หรือ assigned (แก้ไขงาน ระหว่างรอนักเรียนส่ง)
 export async function Assign({ user, params }: { user: User; params: Promise<Record<string, string>> }): Promise<React.JSX.Element> {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -31,6 +32,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
   });
   if (!r) notFound();
   const again = r.process === "submitted";
+  const edit = r.process === "assigned";
   const s = STATUS[r.process];
 
   return (
@@ -39,7 +41,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
         <MdArrowBack className="size-4" /> กลับหน้าหลัก
       </Link>
       <header className="mt-3">
-        <p className="text-xl text-[#4e5155] font-medium">{again ? "มอบหมายงานเพิ่ม" : "มอบหมายงาน"}</p>
+        <p className="text-xl text-[#4e5155] font-medium">{again ? "มอบหมายงานเพิ่ม" : edit ? "แก้ไขงาน" : "มอบหมายงาน"}</p>
       </header>
 
       <section className="mt-6 bg-white p-5 sm:p-6">
@@ -84,6 +86,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
         <AssignForm
           recordId={id}
           again={again}
+          edit={edit}
           initial={{
             details: r.assignment?.details ?? "",
             dueAt: r.assignment ? bangkokLocal(r.assignment.dueAt) : "",

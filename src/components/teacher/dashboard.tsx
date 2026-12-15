@@ -17,7 +17,10 @@ const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved
 // edit = popup เดียวกับส่งผลแต่แก้ผลที่ส่งไปแล้ว ได้จนกว่าฝ่ายวัดผลจะอนุมัติ
 const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; do?: "assign" | "receive" | "grade" | "edit" }[]>> = {
   requested: [{ label: "มอบหมายงาน", kind: "primary", do: "assign" }],
-  assigned: [{ label: "ยืนยันรับงาน", kind: "primary", do: "receive" }],
+  assigned: [
+    { label: "ยืนยันรับงาน", kind: "primary", do: "receive" },
+    { label: "แก้ไขงาน", kind: "detail", do: "assign" },
+  ],
   submitted: [
     { label: "ส่งผล", kind: "primary", do: "grade" },
     { label: "มอบหมายงานเพิ่ม", kind: "detail", do: "assign" },

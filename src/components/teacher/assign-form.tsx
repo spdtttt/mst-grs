@@ -24,10 +24,11 @@ function errorAlert(text: string): Promise<unknown> {
 }
 
 // ฟอร์มมอบหมายงาน: อัปโหลดไฟล์ใหม่ตรงไป R2 ด้วยลิงก์จาก server ก่อน แล้วค่อยบันทึกงาน (server เช็คซ้ำทุกอย่าง)
-// initial: งานเดิม (มอบหมายงานเพิ่ม) หรือค่าว่าง (มอบหมายครั้งแรก)
+// initial: งานเดิม (มอบหมายงานเพิ่ม / แก้ไขงาน) หรือค่าว่าง (มอบหมายครั้งแรก)
+// edit: แก้งานที่มอบหมายไว้ (สถานะยังเป็น assigned) เปลี่ยนแค่ข้อความ ฟอร์มและการบันทึกเหมือนเดิม
 export function AssignForm({
-  recordId, again, initial,
-}: { recordId: string; again: boolean; initial: { details: string; dueAt: string; files: ExistingFile[] } }): React.JSX.Element {
+  recordId, again, edit, initial,
+}: { recordId: string; again: boolean; edit: boolean; initial: { details: string; dueAt: string; files: ExistingFile[] } }): React.JSX.Element {
   const router = useRouter();
   const [details, setDetails] = useState(initial.details);
   const [dueAt, setDueAt] = useState(initial.dueAt);
@@ -78,10 +79,10 @@ export function AssignForm({
     }
     const { isConfirmed } = await Swal.fire({
       icon: "question",
-      title: again ? "มอบหมายงานเพิ่ม?" : "มอบหมายงาน?",
-      text: again ? "นักเรียนจะต้องส่งงานใหม่" : "นักเรียนจะเห็นงานนี้ทันที",
+      title: again ? "มอบหมายงานเพิ่ม?" : edit ? "บันทึกการแก้ไขงาน?" : "มอบหมายงาน?",
+      text: again ? "นักเรียนจะต้องส่งงานใหม่" : edit ? "นักเรียนจะเห็นงานที่แก้ไขทันที" : "นักเรียนจะเห็นงานนี้ทันที",
       showCancelButton: true,
-      confirmButtonText: "ยืนยันมอบหมายงาน",
+      confirmButtonText: edit ? "ยืนยันบันทึก" : "ยืนยันมอบหมายงาน",
       cancelButtonText: "ยกเลิก",
       confirmButtonColor: "var(--color-brand)",
       reverseButtons: true,
@@ -92,7 +93,7 @@ export function AssignForm({
       setProgress("กำลังบันทึก...");
       const saved = await saveAssignmentAction(recordId, { details, dueAt, keepFileIds: kept.map((f) => f.id), newFiles });
       if (!saved.ok) throw new Error(saved.message);
-      await Swal.fire({ icon: "success", title: saved.message, timer: 1500, showConfirmButton: false });
+      await Swal.fire({ icon: "success", title: edit ? "บันทึกการแก้ไขงานแล้ว" : saved.message, timer: 1500, showConfirmButton: false });
       router.push("/teacher/dashboard");
     } catch (err) {
       await errorAlert(err instanceof Error ? err.message : "เกิดข้อผิดพลาด กรุณาลองใหม่");
@@ -203,7 +204,7 @@ export function AssignForm({
           ยกเลิก
         </Link>
         <button type="submit" disabled={busy} aria-busy={busy} className={`${formAction} ${BUTTON.primary} disabled:cursor-not-allowed disabled:opacity-60`}>
-          {progress ?? (again ? "บันทึกและมอบหมายงานเพิ่ม" : "มอบหมายงาน")}
+          {progress ?? (again ? "บันทึกและมอบหมายงานเพิ่ม" : edit ? "บันทึกการแก้ไข" : "มอบหมายงาน")}
         </button>
       </div>
     </form>

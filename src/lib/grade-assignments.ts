@@ -9,8 +9,9 @@ import { deleteObjects, objectSize, presignUpload } from "@/src/lib/r2";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 // ครูมอบหมายงาน: requested -> assigned (งานแรก) และ submitted -> assigned ("มอบหมายงานเพิ่ม" = แก้งานเดิม ให้นักเรียนส่งใหม่)
+// assigned -> assigned ("แก้ไขงาน"): แก้งานที่มอบหมายไว้ระหว่างรอนักเรียนส่ง
 // ทุกฟังก์ชันเช็คสิทธิ์เอง: Server Action ก็เป็น endpoint ที่ใครเรียกก็ได้
-export const ASSIGNABLE: Status[] = ["requested", "submitted"];
+export const ASSIGNABLE: Status[] = ["requested", "submitted", "assigned"];
 const MAX_DETAILS = 5000;
 const MAX_NAME = 200;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -114,12 +115,19 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   // คืน key ของไฟล์ที่เอาออก (ลบจาก R2 หลัง commit) หรือ Failure; throw ใน transaction เพื่อ rollback ทุกอย่างที่ทำไปแล้ว
   const saved = await prisma.$transaction(async (tx): Promise<string[] | Failure> => {
     // เงื่อนไขสิทธิ์และสถานะซ้ำใน where: ครูสองคนกดพร้อมกันหรือสถานะเปลี่ยนระหว่างนี้ เปลี่ยนได้ครั้งเดียว
-    // submittedAt ล้างทิ้ง: มอบหมายงานเพิ่มแล้วนักเรียนต้องส่งใหม่
-    const { count } = await tx.gradeRecord.updateMany({
-      where: assignableWhere(id, user.id),
-      data: { process: "assigned", assignedAt: now, submittedAt: null },
+    // แก้ไขงาน (ยังเป็น assigned): update ที่ไม่เปลี่ยนค่าแค่ล็อกแถว assignedAt คงเวลามอบหมายครั้งแรกที่นักเรียนเห็นในขั้นตอน
+    const edited = await tx.gradeRecord.updateMany({
+      where: { ...assignableWhere(id, user.id), process: "assigned" },
+      data: { process: "assigned" },
     });
-    if (count !== 1) return fail(409, NOT_ASSIGNABLE);
+    if (edited.count !== 1) {
+      // submittedAt ล้างทิ้ง: มอบหมายงานเพิ่มแล้วนักเรียนต้องส่งใหม่
+      const { count } = await tx.gradeRecord.updateMany({
+        where: { ...assignableWhere(id, user.id), process: { in: ["requested", "submitted"] } },
+        data: { process: "assigned", assignedAt: now, submittedAt: null },
+      });
+      if (count !== 1) return fail(409, NOT_ASSIGNABLE);
+    }
     // ไฟล์เดิมอ่านหลัง updateMany (แถว grade_records ถูกล็อกแล้ว): คำขอที่ค้างมานานไม่ใช้รายการไฟล์ที่ล้าสมัย
     const existing = await tx.gradeAssignmentFile.findMany({
       where: { assignment: { gradeRecordId: id } },
