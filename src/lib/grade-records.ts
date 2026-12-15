@@ -6,8 +6,9 @@ import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/ma
 import { checkSystemOpen } from "@/src/lib/open-period";
 import { deleteObjects } from "@/src/lib/r2";
 import { requireTeacher } from "@/src/lib/grade-assignments";
-import { NEW_GRADES } from "@/src/lib/domain";
-import type { Prisma } from "@/src/generated/prisma/client";
+import { NEW_GRADES, type Status } from "@/src/lib/domain";
+import { Prisma } from "@/src/generated/prisma/client";
+import { likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
 export const GRADE_HEADERS = [
@@ -196,6 +197,48 @@ export async function editNewGrade(id: unknown, grade: unknown): Promise<{ ok: t
   if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
   return teacherStep(id, "teacher_approved", { newGrade: grade },
     "แก้ไขผลรายการนี้ไม่ได้ อาจได้รับการอนุมัติแล้ว กรุณาโหลดหน้าใหม่");
+}
+
+export type OpenRecordRow = {
+  id: string; subjectCode: string; subjectName: string; classroom: string; teachers: string[]; studentCode: string;
+  studentName: string; rollNumber: number; year: string; semester: string; originalGrade: string; process: Status;
+};
+const OPEN_PAGE_SIZE = 20;
+
+// หน้ารายการคงค้างของฝ่ายวัดผล: ทุกรายการที่ยังไม่ completed กรองชั้น/ห้อง/คำค้นและแบ่งหน้าละ 20 แถวฝั่ง server
+// ?grade=3&room=2&q=...&page=2 ค่าจาก URL ส่งเข้า SQL เป็นพารามิเตอร์เท่านั้น (Prisma.sql)
+// SQL ตรง: ค้นชื่อครูแบบบางส่วนใน array และเรียงชั้น/ห้องเป็นตัวเลข ("3/10" ต่อจาก "3/9") ซึ่ง Prisma ทำไม่ได้
+export async function getOpenGradeRecords(
+  searchParams: SearchParams,
+): Promise<{ records: OpenRecordRow[]; total: number; page: number; pages: number }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "academic") return { records: [], total: 0, page: 1, pages: 1 };
+  const sp = await searchParams;
+  const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
+  const like = likePattern(q);
+  const where = Prisma.join(
+    [
+      Prisma.sql`process <> 'completed'`,
+      ...(grade ? [Prisma.sql`split_part(classroom, '/', 1) = ${grade}`] : []),
+      ...(room ? [Prisma.sql`split_part(classroom, '/', 2) = ${room}`] : []),
+      ...(q
+        ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
+            OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
+        : []),
+    ],
+    " AND ",
+  );
+  const [{ total }] = await prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM grade_records WHERE ${where}`;
+  const { page, pages, offset } = pageOf(sp, total, OPEN_PAGE_SIZE);
+  const records = await prisma.$queryRaw<OpenRecordRow[]>`
+    SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom, teachers,
+           student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
+           year, semester, original_grade AS "originalGrade", process
+    FROM grade_records WHERE ${where}
+    ORDER BY substring(classroom from '^([0-9]+)/')::int, substring(classroom from '/([0-9]+)$')::int, roll_number,
+             year DESC, semester DESC, subject_code, id
+    LIMIT ${OPEN_PAGE_SIZE} OFFSET ${offset}`;
+  return { records, total, page, pages };
 }
 
 const WAITING_SELECT = {
