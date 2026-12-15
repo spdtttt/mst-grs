@@ -63,6 +63,7 @@ async function ApprovalList(): Promise<React.JSX.Element> {
               </div>
               <ApproveButton
                 id={r.id}
+                grade={r.newGrade ?? ""}
                 subject={`${r.subjectCode} ${r.subjectName} ของ ${r.studentName} (${r.originalGrade} → ${r.newGrade ?? "-"})`}
                 className={`${buttonBase} ${BUTTON.primary}`}
               />

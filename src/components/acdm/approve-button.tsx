@@ -4,7 +4,8 @@ import Swal from "sweetalert2";
 import { approveGradeRecordAction } from "@/src/app/acdm/waiting-list/actions";
 
 // ปุ่ม "อนุมัติ": ถามยืนยันก่อน แล้วเปลี่ยนสถานะ teacher_approved -> completed (หน้าโหลดรายการใหม่เองจาก refresh() ใน action)
-export function ApproveButton({ id, subject, className }: { id: string; subject: string; className: string }): React.JSX.Element {
+// grade: ผลการเรียนใหม่ที่แสดงอยู่บนหน้า ส่งไปให้ server อนุมัติเฉพาะผลนี้
+export function ApproveButton({ id, grade, subject, className }: { id: string; grade: string; subject: string; className: string }): React.JSX.Element {
   const [pending, setPending] = useState(false);
 
   async function approve(): Promise<void> {
@@ -21,7 +22,7 @@ export function ApproveButton({ id, subject, className }: { id: string; subject:
     if (!isConfirmed) return;
     setPending(true);
     try {
-      const result = await approveGradeRecordAction(id);
+      const result = await approveGradeRecordAction(id, grade);
       await Swal.fire(
         result.ok
           ? { icon: "success", title: result.message, timer: 1500, showConfirmButton: false }

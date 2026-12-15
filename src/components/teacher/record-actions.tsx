@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import { MdClose } from "react-icons/md";
 import {
   confirmWorkReceivedAction,
+  editNewGradeAction,
   submitNewGradeAction,
 } from "@/src/app/teacher/dashboard/actions";
 import { ChoiceSelect, labelClass } from "@/src/components/admin/prefix-select";
@@ -73,19 +74,24 @@ export function ReceiveButton({
 // ปุ่ม "ส่งผล" + popup เลือกผลการเรียนใหม่: submitted -> teacher_approved
 // Swal อยู่ใต้ <dialog> (top layer): ยังไม่เลือกผลแจ้งในกล่อง, ผลจาก server ปิด popup ก่อนแล้วค่อยแจ้งด้วย Swal
 // (ไม่สำเร็จ action โหลดรายการใหม่ ถ้าสถานะเปลี่ยนแล้ว popup นี้หายไปพร้อมแถว ข้อความในกล่องจะไม่มีใครเห็น)
+// currentGrade: ส่งมา = โหมด "แก้ไขผล" ของรายการ teacher_approved (ยังไม่อนุมัติ) เปิด popup พร้อมผลเดิมที่ส่งไว้ สถานะไม่เปลี่ยน
 export function SubmitGradeButton({
   id,
   subject,
   student,
   originalGrade,
+  currentGrade,
   className,
 }: {
   id: string;
   subject: string;
   student: string;
   originalGrade: string;
+  currentGrade?: string;
   className: string;
 }): React.JSX.Element {
+  const edit = currentGrade !== undefined;
+  const label = edit ? "แก้ไขผล" : "ส่งผล";
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const selectId = useId();
@@ -96,7 +102,7 @@ export function SubmitGradeButton({
   const [opened, setOpened] = useState(false);
 
   function open(): void {
-    setGrade("");
+    setGrade(currentGrade ?? "");
     setError("");
     setOpened(true);
     dialog.current?.showModal();
@@ -105,10 +111,12 @@ export function SubmitGradeButton({
   async function submit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     if (!grade) return setError("กรุณาเลือกผลการเรียนใหม่");
+    // เลือกผลเดิม: ไม่ต้องส่งไป server
+    if (grade === currentGrade) return dialog.current?.close();
     setPending(true);
     setError("");
     try {
-      const result = await submitNewGradeAction(id, grade);
+      const result = await (edit ? editNewGradeAction : submitNewGradeAction)(id, grade);
       dialog.current?.close();
       await Swal.fire(
         result.ok
@@ -122,7 +130,7 @@ export function SubmitGradeButton({
       );
     } catch {
       dialog.current?.close();
-      await Swal.fire({ icon: "error", text: "ส่งผลไม่สำเร็จ กรุณาลองใหม่" });
+      await Swal.fire({ icon: "error", text: `${label}ไม่สำเร็จ กรุณาลองใหม่` });
     } finally {
       setPending(false);
     }
@@ -133,10 +141,10 @@ export function SubmitGradeButton({
       <button
         type="button"
         onClick={open}
-        aria-label={`ส่งผล ${subject} ${student}`}
+        aria-label={`${label} ${subject} ${student}`}
         className={className}
       >
-        ส่งผล
+        {label}
       </button>
       <dialog
         ref={dialog}
@@ -152,7 +160,7 @@ export function SubmitGradeButton({
         <form onSubmit={submit} className="p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-muted text-xs">ส่งผลการเรียน</p>
+              <p className="text-muted text-xs">{edit ? "แก้ไขผลการเรียน" : "ส่งผลการเรียน"}</p>
               <h3 id={titleId} className="text-ink mt-1 font-medium">
                 {subject}
               </h3>
@@ -217,7 +225,7 @@ export function SubmitGradeButton({
               aria-busy={pending}
               className={`${buttonBase} ${BUTTON.primary} disabled:cursor-wait disabled:opacity-60`}
             >
-              {pending ? "กำลังส่งผล..." : "ส่งผล"}
+              {pending ? "กำลังบันทึก..." : edit ? "บันทึก" : "ส่งผล"}
             </button>
           </div>
         </form>

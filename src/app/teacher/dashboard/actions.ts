@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { confirmWorkReceived, submitNewGrade } from "@/src/lib/grade-records";
+import { confirmWorkReceived, editNewGrade, submitNewGrade } from "@/src/lib/grade-records";
 
 export type TeacherActionState = { ok: boolean; message: string };
 
@@ -18,4 +18,10 @@ export async function submitNewGradeAction(id: unknown, grade: unknown): Promise
   const result = await submitNewGrade(id, grade);
   refresh();
   return result.ok ? { ok: true, message: "ส่งผลการเรียนแล้ว" } : { ok: false, message: result.message };
+}
+
+export async function editNewGradeAction(id: unknown, grade: unknown): Promise<TeacherActionState> {
+  const result = await editNewGrade(id, grade);
+  refresh();
+  return result.ok ? { ok: true, message: "แก้ไขผลการเรียนแล้ว" } : { ok: false, message: result.message };
 }

@@ -14,14 +14,18 @@ const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved
 
 // ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
 // do: assign = ลิงก์ไปหน้ามอบหมายงาน /teacher/assign/[id], receive = ยืนยันรับงาน (Swal), grade = popup ส่งผล
-const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; do?: "assign" | "receive" | "grade" }[]>> = {
+// edit = popup เดียวกับส่งผลแต่แก้ผลที่ส่งไปแล้ว ได้จนกว่าฝ่ายวัดผลจะอนุมัติ
+const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON; do?: "assign" | "receive" | "grade" | "edit" }[]>> = {
   requested: [{ label: "มอบหมายงาน", kind: "primary", do: "assign" }],
   assigned: [{ label: "ยืนยันรับงาน", kind: "primary", do: "receive" }],
   submitted: [
     { label: "ส่งผล", kind: "primary", do: "grade" },
     { label: "มอบหมายงานเพิ่ม", kind: "detail", do: "assign" },
   ],
-  teacher_approved: [{ label: "รอฝ่ายวัดผล", kind: "wait" }],
+  teacher_approved: [
+    { label: "แก้ไขผล", kind: "detail", do: "edit" },
+    { label: "รอฝ่ายวัดผล", kind: "wait" },
+  ],
   pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
 };
 
@@ -32,7 +36,7 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
     where: { teacherIds: { has: accountId }, process: { in: ORDER } },
     select: {
       id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
-      rollNumber: true, year: true, semester: true, originalGrade: true, process: true,
+      rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, process: true,
     },
     orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
   });
@@ -91,7 +95,10 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                     </div>
                     <div>
                       <dt className="text-muted text-xs">ผลการเรียน</dt>
-                      <dd className="font-medium text-red-600">{r.originalGrade}</dd>
+                      <dd className="text-ink">
+                        <span className="font-medium text-red-600">{r.originalGrade}</span>
+                        {r.newGrade && <> → <span className="font-medium">{r.newGrade}</span></>}
+                      </dd>
                     </div>
                   </dl>
                 </div>
@@ -113,13 +120,14 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                         subject={`${r.subjectCode} ${r.subjectName} ของ ${r.studentName}`}
                         className={`${buttonBase} ${BUTTON[a.kind]}`}
                       />
-                    ) : a.do === "grade" ? (
+                    ) : a.do === "grade" || a.do === "edit" ? (
                       <SubmitGradeButton
                         key={a.label}
                         id={r.id}
                         subject={`${r.subjectCode} ${r.subjectName}`}
                         student={`${r.studentCode} ${r.studentName}`}
                         originalGrade={r.originalGrade}
+                        currentGrade={a.do === "edit" ? (r.newGrade ?? "") : undefined}
                         className={`${buttonBase} ${BUTTON[a.kind]}`}
                       />
                     ) : (

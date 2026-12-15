@@ -163,7 +163,7 @@ export async function requestGradeRecord(id: unknown): Promise<{ ok: true } | Fa
 // ครูทำขั้นถัดไปของรายการ: ต้องเป็นครูผู้สอนของรายการ (teacher_ids) และสถานะต้องเป็น from อยู่ตอนนี้
 // เงื่อนไขทั้งหมดอยู่ใน where ของ updateMany: กดซ้ำหรือครูสองคนกดพร้อมกัน เปลี่ยนได้ครั้งเดียว
 async function teacherStep(
-  id: unknown, from: "assigned" | "submitted", data: Prisma.GradeRecordUpdateManyMutationInput, notAllowed: string,
+  id: unknown, from: "assigned" | "submitted" | "teacher_approved", data: Prisma.GradeRecordUpdateManyMutationInput, notAllowed: string,
 ): Promise<{ ok: true } | Failure> {
   const user = await requireTeacher();
   if ("ok" in user) return user;
@@ -189,6 +189,15 @@ export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok:
     "ส่งผลรายการนี้ไม่ได้ อาจส่งไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
 }
 
+// ปุ่ม "แก้ไขผล": ครูเปลี่ยนผลการเรียนใหม่ได้ระหว่างรอฝ่ายวัดผล (teacher_approved) สถานะไม่เปลี่ยน
+// ไม่แตะ teacherApprovedAt: หน้ารออนุมัติเรียงตามเวลาส่งผลครั้งแรก แก้ผลแล้วไม่ต้องไปต่อท้ายคิว
+// อนุมัติไปแล้ว (completed) แก้ไม่ได้: where ต้องเป็น teacher_approved อยู่ตอนนี้
+export async function editNewGrade(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
+  if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
+  return teacherStep(id, "teacher_approved", { newGrade: grade },
+    "แก้ไขผลรายการนี้ไม่ได้ อาจได้รับการอนุมัติแล้ว กรุณาโหลดหน้าใหม่");
+}
+
 const WAITING_SELECT = {
   id: true, subjectCode: true, subjectName: true, classroom: true, teachers: true, studentCode: true, studentName: true,
   rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, teacherApprovedAt: true,
@@ -209,18 +218,19 @@ export async function getWaitingApprovalRecords(): Promise<Prisma.GradeRecordGet
 
 // ปุ่ม "อนุมัติ" ของฝ่ายวัดผล: teacher_approved -> completed อนุมัติได้ทุกรายการ (ไม่ผูกเจ้าของ) ในช่วงเปิดระบบ
 // เงื่อนไขสถานะอยู่ใน where ของคำสั่งเดียว: กดซ้ำหรือสองคนกดพร้อมกัน เปลี่ยนได้ครั้งเดียว
-export async function approveGradeRecord(id: unknown): Promise<{ ok: true } | Failure> {
+// grade = ผลการเรียนใหม่ที่ฝ่ายวัดผลเห็นบนหน้าจอ: ครูแก้ผลได้ระหว่างรออนุมัติ ถ้าแก้หลังหน้าโหลดจะไม่อนุมัติผลที่ไม่ได้เห็น
+export async function approveGradeRecord(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
   const user = await getCurrentUser();
   if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
   if (user.role !== "academic") return fail(403, "เฉพาะฝ่ายวัดผลเท่านั้น");
   const closed = await checkSystemOpen(user.role);
   if (closed) return fail(403, closed);
 
-  const NOT_APPROVABLE = "อนุมัติรายการนี้ไม่ได้ อาจอนุมัติไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่";
+  const NOT_APPROVABLE = "อนุมัติรายการนี้ไม่ได้ อาจอนุมัติไปแล้ว หรือคุณครูแก้ไขผลการเรียน กรุณาตรวจผลอีกครั้ง";
   const checked = checkId(id);
-  if (typeof checked !== "string") return fail(404, NOT_APPROVABLE);
+  if (typeof checked !== "string" || typeof grade !== "string") return fail(404, NOT_APPROVABLE);
   const { count } = await prisma.gradeRecord.updateMany({
-    where: { id: checked, process: "teacher_approved" },
+    where: { id: checked, process: "teacher_approved", newGrade: grade },
     data: { process: "completed", completedAt: new Date() },
   });
   return count === 1 ? { ok: true } : fail(409, NOT_APPROVABLE);
