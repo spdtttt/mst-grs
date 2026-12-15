@@ -21,15 +21,19 @@ export const DIALOG_MOTION =
 const STEP_DELAY = ["delay-100", "delay-150", "delay-200", "delay-250", "delay-300", "delay-350"];
 
 // ปุ่ม "ดูรายละเอียด" + popup วันเวลาของแต่ละขั้น: ใช้ <dialog> ของเบราว์เซอร์ (Esc ปิดได้ โฟกัสอยู่ใน popup ให้เอง)
+// student: บรรทัดชื่อนักเรียนใต้ชื่อวิชา (หน้าของฝ่ายวัดผล) หน้านักเรียนไม่ต้องส่ง
+// ariaLabel: ชื่อปุ่มสำหรับโปรแกรมอ่านหน้าจอ เมื่อปุ่มหลายแถวมีข้อความเหมือนกัน (ไม่ส่ง = ใช้ label)
 export function ProcessDetail({
-  className, label, title, grade, steps,
-}: { className: string; label: string; title: string; grade: string; steps: ProcessStep[] }): React.JSX.Element {
+  className, label, ariaLabel, title, student, grade, steps,
+}: {
+  className: string; label: string; ariaLabel?: string; title: string; student?: string; grade: string; steps: ProcessStep[];
+}): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()} className={className}>
+      <button type="button" onClick={() => dialog.current?.showModal()} aria-label={ariaLabel} className={className}>
         {label}
       </button>
       <dialog
@@ -37,7 +41,8 @@ export function ProcessDetail({
         aria-labelledby={titleId}
         // กดพื้นหลังนอกกล่องเพื่อปิด: คลิกที่ backdrop นับเป็นคลิกที่ตัว <dialog> เอง
         onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
-        className={`m-auto w-[calc(100%-2rem)] max-w-md bg-white p-0 ${DIALOG_MOTION}`}
+        // text-left/text-base/whitespace-normal: <dialog> รับสไตล์ตัวอักษรจากที่วางปุ่ม (เช่น ช่องตาราง text-right) ตั้งค่าของตัวเองไว้
+        className={`text-ink m-auto w-[calc(100%-2rem)] max-w-md bg-white p-0 text-left text-base font-normal whitespace-normal ${DIALOG_MOTION}`}
       >
         <div className="p-6">
           <div className="flex items-start justify-between gap-4">
@@ -46,6 +51,7 @@ export function ProcessDetail({
               <h3 id={titleId} className="text-ink mt-1 font-medium">
                 {title}
               </h3>
+              {student && <p className="text-secondary mt-1 text-sm">{student}</p>}
               <p className="text-secondary mt-1 text-sm">ผลการเรียน {grade}</p>
             </div>
             <button

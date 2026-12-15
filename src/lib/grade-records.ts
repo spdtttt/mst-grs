@@ -203,33 +203,35 @@ export type OpenRecordRow = {
   id: string; subjectCode: string; subjectName: string; classroom: string; teachers: string[]; studentCode: string;
   studentName: string; rollNumber: number; year: string; semester: string; originalGrade: string; process: Status;
 };
-const OPEN_PAGE_SIZE = 20;
+// หน้ารายการของฝ่ายวัดผล (/acdm/records, /acdm/history) แบ่งหน้าละ 20 แถว
+const ACADEMIC_PAGE_SIZE = 20;
 
-// หน้ารายการคงค้างของฝ่ายวัดผล: ทุกรายการที่ยังไม่ completed กรองชั้น/ห้อง/คำค้นและแบ่งหน้าละ 20 แถวฝั่ง server
-// ?grade=3&room=2&q=...&page=2 ค่าจาก URL ส่งเข้า SQL เป็นพารามิเตอร์เท่านั้น (Prisma.sql)
-// SQL ตรง: ค้นชื่อครูแบบบางส่วนใน array และเรียงชั้น/ห้องเป็นตัวเลข ("3/10" ต่อจาก "3/9") ซึ่ง Prisma ทำไม่ได้
+// ตัวกรองชั้น/ห้อง/คำค้นของหน้ารายการฝ่ายวัดผล: ?grade=3&room=2&q=...
+// ค่าจาก URL ส่งเข้า SQL เป็นพารามิเตอร์เท่านั้น (Prisma.sql), ค้นชื่อครูแบบบางส่วนใน array ซึ่ง where ของ Prisma ทำไม่ได้
+function academicFilters(sp: Awaited<SearchParams>): Prisma.Sql[] {
+  const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
+  const like = likePattern(q);
+  return [
+    ...(grade ? [Prisma.sql`split_part(classroom, '/', 1) = ${grade}`] : []),
+    ...(room ? [Prisma.sql`split_part(classroom, '/', 2) = ${room}`] : []),
+    ...(q
+      ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
+          OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
+      : []),
+  ];
+}
+
+// หน้ารายการคงค้างของฝ่ายวัดผล: ทุกรายการที่ยังไม่ completed กรองและแบ่งหน้าฝั่ง server
+// SQL ตรง: เรียงชั้น/ห้องเป็นตัวเลข ("3/10" ต่อจาก "3/9") ซึ่ง orderBy ของ Prisma ทำไม่ได้
 export async function getOpenGradeRecords(
   searchParams: SearchParams,
 ): Promise<{ records: OpenRecordRow[]; total: number; page: number; pages: number }> {
   const user = await getCurrentUser();
   if (user?.role !== "academic") return { records: [], total: 0, page: 1, pages: 1 };
   const sp = await searchParams;
-  const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
-  const like = likePattern(q);
-  const where = Prisma.join(
-    [
-      Prisma.sql`process <> 'completed'`,
-      ...(grade ? [Prisma.sql`split_part(classroom, '/', 1) = ${grade}`] : []),
-      ...(room ? [Prisma.sql`split_part(classroom, '/', 2) = ${room}`] : []),
-      ...(q
-        ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
-            OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
-        : []),
-    ],
-    " AND ",
-  );
+  const where = Prisma.join([Prisma.sql`process <> 'completed'`, ...academicFilters(sp)], " AND ");
   const [{ total }] = await prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM grade_records WHERE ${where}`;
-  const { page, pages, offset } = pageOf(sp, total, OPEN_PAGE_SIZE);
+  const { page, pages, offset } = pageOf(sp, total, ACADEMIC_PAGE_SIZE);
   // ORDER BY process เรียงตามลำดับใน enum (pending -> requested -> assigned -> submitted -> teacher_approved) ไม่ใช่ตามตัวอักษร
   const records = await prisma.$queryRaw<OpenRecordRow[]>`
     SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom, teachers,
@@ -238,7 +240,36 @@ export async function getOpenGradeRecords(
     FROM grade_records WHERE ${where}
     ORDER BY process, substring(classroom from '^([0-9]+)/')::int, substring(classroom from '/([0-9]+)$')::int, roll_number,
              year DESC, semester DESC, subject_code, id
-    LIMIT ${OPEN_PAGE_SIZE} OFFSET ${offset}`;
+    LIMIT ${ACADEMIC_PAGE_SIZE} OFFSET ${offset}`;
+  return { records, total, page, pages };
+}
+
+export type CompletedRecordRow = Omit<OpenRecordRow, "process"> & {
+  newGrade: string | null; createdAt: Date; requestedAt: Date | null; assignedAt: Date | null; submittedAt: Date | null;
+  teacherApprovedAt: Date | null; completedAt: Date | null;
+};
+
+// หน้าประวัติการอนุมัติของฝ่ายวัดผล: รายการ completed กรองแบบเดียวกับหน้ารายการคงค้าง อนุมัติล่าสุดขึ้นก่อน
+// มีเฉพาะรอบที่เปิดอยู่: หลังปิดระบบงานเก็บถาวร (grade-archive.ts) ย้ายแถว completed ขึ้น Google Drive แล้วลบ
+// เวลาของแต่ละขั้นส่งไปด้วย: ใช้แสดงใน popup ดูรายละเอียด
+export async function getCompletedGradeRecords(
+  searchParams: SearchParams,
+): Promise<{ records: CompletedRecordRow[]; total: number; page: number; pages: number }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "academic") return { records: [], total: 0, page: 1, pages: 1 };
+  const sp = await searchParams;
+  const where = Prisma.join([Prisma.sql`process = 'completed'`, ...academicFilters(sp)], " AND ");
+  const [{ total }] = await prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM grade_records WHERE ${where}`;
+  const { page, pages, offset } = pageOf(sp, total, ACADEMIC_PAGE_SIZE);
+  const records = await prisma.$queryRaw<CompletedRecordRow[]>`
+    SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom, teachers,
+           student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
+           year, semester, original_grade AS "originalGrade", new_grade AS "newGrade",
+           created_at AS "createdAt", requested_at AS "requestedAt", assigned_at AS "assignedAt",
+           submitted_at AS "submittedAt", teacher_approved_at AS "teacherApprovedAt", completed_at AS "completedAt"
+    FROM grade_records WHERE ${where}
+    ORDER BY completed_at DESC NULLS LAST, subject_code, id
+    LIMIT ${ACADEMIC_PAGE_SIZE} OFFSET ${offset}`;
   return { records, total, page, pages };
 }
 
