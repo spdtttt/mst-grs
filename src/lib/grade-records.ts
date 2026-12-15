@@ -188,3 +188,40 @@ export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok:
   return teacherStep(id, "submitted", { process: "teacher_approved", newGrade: grade, teacherApprovedAt: new Date() },
     "ส่งผลรายการนี้ไม่ได้ อาจส่งไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
 }
+
+const WAITING_SELECT = {
+  id: true, subjectCode: true, subjectName: true, classroom: true, teachers: true, studentCode: true, studentName: true,
+  rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, teacherApprovedAt: true,
+} satisfies Prisma.GradeRecordSelect;
+
+// หน้ารายการรออนุมัติของฝ่ายวัดผล: รายการที่ครูส่งผลแล้ว (teacher_approved) ของทุกวิชา
+// เช็ค role ซ้ำแม้หน้าอยู่ใต้ rolePage("academic"): ฟังก์ชันนี้ไม่ผูกกับหน้า (getCurrentUser cache ไว้แล้ว ไม่ query เพิ่ม)
+// รายการที่ส่งผลก่อนขึ้นก่อน: รอนานสุดควรได้อนุมัติก่อน
+export async function getWaitingApprovalRecords(): Promise<Prisma.GradeRecordGetPayload<{ select: typeof WAITING_SELECT }>[]> {
+  const user = await getCurrentUser();
+  if (user?.role !== "academic") return [];
+  return prisma.gradeRecord.findMany({
+    where: { process: "teacher_approved" },
+    select: WAITING_SELECT,
+    orderBy: [{ teacherApprovedAt: "asc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
+  });
+}
+
+// ปุ่ม "อนุมัติ" ของฝ่ายวัดผล: teacher_approved -> completed อนุมัติได้ทุกรายการ (ไม่ผูกเจ้าของ) ในช่วงเปิดระบบ
+// เงื่อนไขสถานะอยู่ใน where ของคำสั่งเดียว: กดซ้ำหรือสองคนกดพร้อมกัน เปลี่ยนได้ครั้งเดียว
+export async function approveGradeRecord(id: unknown): Promise<{ ok: true } | Failure> {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "กรุณาเข้าสู่ระบบ");
+  if (user.role !== "academic") return fail(403, "เฉพาะฝ่ายวัดผลเท่านั้น");
+  const closed = await checkSystemOpen(user.role);
+  if (closed) return fail(403, closed);
+
+  const NOT_APPROVABLE = "อนุมัติรายการนี้ไม่ได้ อาจอนุมัติไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่";
+  const checked = checkId(id);
+  if (typeof checked !== "string") return fail(404, NOT_APPROVABLE);
+  const { count } = await prisma.gradeRecord.updateMany({
+    where: { id: checked, process: "teacher_approved" },
+    data: { process: "completed", completedAt: new Date() },
+  });
+  return count === 1 ? { ok: true } : fail(409, NOT_APPROVABLE);
+}
