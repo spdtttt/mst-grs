@@ -4,7 +4,10 @@ import { GRADE_OPTIONS, ROOM_OPTIONS } from "@/src/components/admin/student-form
 import { SearchInput, useUrlFilter } from "@/src/components/admin/url-filters";
 
 // ตัวกรองชั้น/ห้อง/คำค้น เก็บใน query string ให้ server กรอง (เปลี่ยนตัวกรองแล้วกลับหน้าแรกเอง)
-export function RecordFilters(): React.JSX.Element {
+// searchLabel: หน้ารายชื่อนักเรียนค้นแค่ชื่อ/รหัสนักเรียน
+export function RecordFilters({
+  searchLabel = "ค้นหาวิชา นักเรียน หรือครูผู้สอน",
+}: { searchLabel?: string }): React.JSX.Element {
   const { get, set } = useUrlFilter();
   return (
     <div className="grid gap-3 px-6 pb-4 sm:grid-cols-[9rem_9rem_1fr]">
@@ -24,7 +27,7 @@ export function RecordFilters(): React.JSX.Element {
         value={get("room")}
         onChange={(v) => set("room", v)}
       />
-      <SearchInput label="ค้นหาวิชา นักเรียน หรือครูผู้สอน" />
+      <SearchInput label={searchLabel} />
     </div>
   );
 }

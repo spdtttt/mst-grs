@@ -1,9 +1,14 @@
-export default function NotCompletedStudents(): React.JSX.Element {
+import type { SearchParams } from "@/src/lib/paging";
+import { StudentProgressPage } from "@/src/components/acdm/student-table";
+
+// นักเรียนที่ยังมีรายการคงค้างที่ยังไม่ completed อย่างน้อยหนึ่งรายการ (ใช้ทั้ง /acdm และ /manager)
+export function NotCompletedStudents({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
   return (
-    <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
-      <header>
-        <p className="text-xl text-[#4e5155] font-medium">นักเรียนที่แก้ตัวยังไม่ผ่าน</p>
-      </header>
-    </main>
+    <StudentProgressPage
+      heading="นักเรียนที่แก้ตัวยังไม่ผ่าน"
+      title="นักเรียนที่ยังแก้ไม่ครบ"
+      done={false}
+      searchParams={searchParams}
+    />
   );
 }
