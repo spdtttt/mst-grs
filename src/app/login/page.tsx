@@ -9,7 +9,8 @@ import { StopPushOnThisDevice } from "@/src/components/pwa-setup";
 import { SCHOOL_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/src/lib/site";
 
 // หน้าเข้าสู่ระบบคือหน้าแรกที่ค้นเจอ: ใช้ title หลักของเว็บ (ไม่ตั้ง title) ให้มีชื่อระบบและชื่อโรงเรียน
-export const metadata: Metadata = { alternates: { canonical: "/login" } };
+// เนื้อหาเดียวกับหน้าแรก "/" (src/app/page.tsx): canonical ชี้ไปที่ "/" ให้ผลการค้นหาแสดง URL หน้าแรก
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // structured data (schema.org): บอก Google ว่าเป็นเว็บแอปด้านการศึกษาของโรงเรียน ชื่อเว็บในผลการค้นหาใช้ WebSite.name
 const JSON_LD = [
@@ -18,7 +19,7 @@ const JSON_LD = [
     "@context": "https://schema.org",
     "@type": "WebApplication",
     name: SITE_NAME,
-    url: `${SITE_URL}/login`,
+    url: SITE_URL,
     description: SITE_DESCRIPTION,
     applicationCategory: "EducationalApplication",
     operatingSystem: "Web",
