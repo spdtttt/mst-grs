@@ -1,9 +1,12 @@
 import type { MetadataRoute } from "next";
+import { SITE_DESCRIPTION } from "@/src/lib/site";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "MST GRS | ระบบแก้ไขผลการเรียนคงค้างโรงเรียนเมืองสุราษฎร์ธานี",
     short_name: "MST GRS",
+    description: SITE_DESCRIPTION,
+    lang: "th",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

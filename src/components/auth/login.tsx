@@ -146,6 +146,9 @@ export default function Login({
       <Image
           src={bg}
           alt="MST Background"
+          // รูปใหญ่สุดที่เห็นก่อน (LCP): โหลดทันทีแทน lazy
+          preload
+          sizes="100vw"
           fill
           className="-z-10 object-cover opacity-75"
       />
@@ -156,9 +159,13 @@ export default function Login({
           <div className="flex-1 flex flex-col justify-center overflow-y-auto px-6 py-12 sm:px-16">
             <div className="mx-auto w-full max-w-4xl">
               <div className="flex flex-col text-center gap-4">
-                <h1 className="text-2xl sm:text-3xl font-semibold">
-                  เลือกสถานะผู้ใช้งาน หรือ บทบาทของคุณ
+                {/* ชื่อระบบและโรงเรียนเป็นหัวข้อของหน้า (ซ่อนจากตา โปรแกรมอ่านหน้าจอและ Google ยังอ่านได้): ให้ค้นด้วยชื่อแล้วเจอหน้านี้ */}
+                <h1 className="sr-only">
+                  MST GRS · ระบบแก้ไขผลการเรียนคงค้าง โรงเรียนเมืองสุราษฎร์ธานี
                 </h1>
+                <h2 className="text-2xl sm:text-3xl font-semibold">
+                  เลือกสถานะผู้ใช้งาน หรือ บทบาทของคุณ
+                </h2>
                 <p className="text-gray-400 sm:text-lg">
                   เลือกบทบาทที่ต้องการใช้งาน แล้วกดดำเนินการต่อเพื่อเข้าสู่ระบบ
                 </p>
