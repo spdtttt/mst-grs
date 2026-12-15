@@ -230,12 +230,13 @@ export async function getOpenGradeRecords(
   );
   const [{ total }] = await prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM grade_records WHERE ${where}`;
   const { page, pages, offset } = pageOf(sp, total, OPEN_PAGE_SIZE);
+  // ORDER BY process เรียงตามลำดับใน enum (pending -> requested -> assigned -> submitted -> teacher_approved) ไม่ใช่ตามตัวอักษร
   const records = await prisma.$queryRaw<OpenRecordRow[]>`
     SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom, teachers,
            student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
            year, semester, original_grade AS "originalGrade", process
     FROM grade_records WHERE ${where}
-    ORDER BY substring(classroom from '^([0-9]+)/')::int, substring(classroom from '/([0-9]+)$')::int, roll_number,
+    ORDER BY process, substring(classroom from '^([0-9]+)/')::int, substring(classroom from '/([0-9]+)$')::int, roll_number,
              year DESC, semester DESC, subject_code, id
     LIMIT ${OPEN_PAGE_SIZE} OFFSET ${offset}`;
   return { records, total, page, pages };
