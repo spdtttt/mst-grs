@@ -89,9 +89,15 @@ export async function runGradeArchive(): Promise<string> {
           where: { assignment: { gradeRecord: { id: { in: records.map((r) => r.id) }, process: "completed" } } },
           select: { key: true },
         });
+        // การแจ้งเตือนที่ลิงก์ไปหน้างานของแถวที่จะลบ: เก็บถาวรแล้วกดเข้าไปจะเจอ 404
+        const assignments = await tx.gradeAssignment.findMany({
+          where: { gradeRecord: { id: { in: records.map((r) => r.id) }, process: "completed" } },
+          select: { id: true },
+        });
         const { count } = await tx.gradeRecord.deleteMany({
           where: { id: { in: records.map((r) => r.id) }, process: "completed" },
         });
+        await tx.notification.deleteMany({ where: { href: { in: assignments.map((a) => `/std/assignments/${a.id}`) } } });
         fileKeys.push(...files.map((f) => f.key));
         await tx.gradeArchive.create({
           data: { success: true, closeDate: closeDay, rowCount: count, fileName, driveFileUrl: file.url },

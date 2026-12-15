@@ -3,6 +3,9 @@ import { getCurrentUser } from "@/src/lib/auth/session";
 import { MenuButton, SideNavBar } from "@/src/components/side-nav-bar";
 import LogoutButton from "@/src/components/auth/logout-button";
 import { RiShutDownLine } from "react-icons/ri";
+import { NotificationBell } from "@/src/components/notification-bell";
+import { NotificationPrompt } from "@/src/components/notification-prompt";
+import { StopPushOnThisDevice } from "@/src/components/pwa-setup";
 
 // layout ร่วมของทุก role: เมนูเลือกจาก user.role ใน SideNavBar
 export default async function RoleLayout({ children }: { children: React.ReactNode }) {
@@ -38,6 +41,15 @@ async function Top() {
         <div className="min-w-0 flex-1 text-center text-md">ระบบแก้ไขผลการเรียนคงค้าง โรงเรียนเมืองสุราษฎร์ธานี</div>
         <div aria-hidden className="h-4 w-px shrink-0 bg-white/40 max-sm:hidden" />
         <span className="shrink-0 max-sm:hidden text-sm">{user.fullName}</span>
+        {/* กระดิ่งและ popup หลัง sign in: แจ้งเตือนเฉพาะนักเรียนและครู (role อื่นไม่มีการแจ้งเตือน) */}
+        {user.role === "student" || user.role === "teacher" ? (
+          <>
+            <NotificationBell />
+            <NotificationPrompt />
+          </>
+        ) : (
+          <StopPushOnThisDevice />
+        )}
         <LogoutButton
           title="ออกจากระบบ"
           className="shrink-0 cursor-pointer rounded text-xl text-gray-200 transition-transform duration-200 hover:scale-125 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-wait disabled:opacity-70"

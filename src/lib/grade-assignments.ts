@@ -7,6 +7,7 @@ import { checkSystemOpen } from "@/src/lib/open-period";
 import { MAX_FILES, MAX_FILE_SIZE, fileType } from "@/src/lib/attachments";
 import { deleteObjects, objectSize, presignUpload } from "@/src/lib/r2";
 import type { Prisma } from "@/src/generated/prisma/client";
+import { notifyStatusChange } from "@/src/lib/notifications";
 
 // ครูมอบหมายงาน: requested -> assigned (งานแรก) และ submitted -> assigned ("มอบหมายงานเพิ่ม" = แก้งานเดิม ให้นักเรียนส่งใหม่)
 // assigned -> assigned ("แก้ไขงาน"): แก้งานที่มอบหมายไว้ระหว่างรอนักเรียนส่ง
@@ -171,5 +172,7 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   if (!Array.isArray(saved)) return saved;
   // ลบ object หลัง commit: ถ้า transaction ล้ม ไฟล์เดิมยังอยู่ครบ
   await deleteObjects(saved);
+  // แก้ไขงาน (assigned -> assigned) ไม่มีในรายการที่แจ้งเตือน: notifyStatusChange ข้ามเอง
+  notifyStatusChange(id, from, "assigned");
   return { ok: true };
 }

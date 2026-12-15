@@ -6,6 +6,7 @@ import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/ma
 import { checkSystemOpen } from "@/src/lib/open-period";
 import { deleteObjects } from "@/src/lib/r2";
 import { requireTeacher } from "@/src/lib/grade-assignments";
+import { notifyStatusChange } from "@/src/lib/notifications";
 import { NEW_GRADES, type Status } from "@/src/lib/domain";
 import { Prisma } from "@/src/generated/prisma/client";
 import { likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
@@ -158,7 +159,9 @@ export async function requestGradeRecord(id: unknown): Promise<{ ok: true } | Fa
     where: { id: checked, studentCode: user.studentCode, process: "pending" },
     data: { process: "requested", requestedAt: new Date() },
   });
-  return count === 1 ? { ok: true } : fail(409, NOT_REQUESTABLE);
+  if (count !== 1) return fail(409, NOT_REQUESTABLE);
+  notifyStatusChange(checked, "pending", "requested");
+  return { ok: true };
 }
 
 // ครูทำขั้นถัดไปของรายการ: ต้องเป็นครูผู้สอนของรายการ (teacher_ids) และสถานะต้องเป็น from อยู่ตอนนี้
@@ -174,7 +177,10 @@ async function teacherStep(
     where: { id: checked, teacherIds: { has: user.id }, process: from },
     data,
   });
-  return count === 1 ? { ok: true } : fail(409, notAllowed);
+  if (count !== 1) return fail(409, notAllowed);
+  // แจ้งเตือนเฉพาะเมื่อสถานะเปลี่ยน (แก้ผลการเรียนที่ส่งไปแล้วไม่ส่ง process มา = ไม่แจ้ง)
+  if (typeof data.process === "string") notifyStatusChange(checked, from, data.process);
+  return { ok: true };
 }
 
 // ปุ่ม "ยืนยันรับงาน": ครูได้รับงานที่นักเรียนส่งแล้ว assigned -> submitted
@@ -309,5 +315,7 @@ export async function approveGradeRecord(id: unknown, grade: unknown): Promise<{
     where: { id: checked, process: "teacher_approved", newGrade: grade },
     data: { process: "completed", completedAt: new Date() },
   });
-  return count === 1 ? { ok: true } : fail(409, NOT_APPROVABLE);
+  if (count !== 1) return fail(409, NOT_APPROVABLE);
+  notifyStatusChange(checked, "teacher_approved", "completed");
+  return { ok: true };
 }

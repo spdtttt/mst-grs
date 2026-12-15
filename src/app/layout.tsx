@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Prompt, Roboto } from "next/font/google";
 import "./globals.css";
+import { PwaSetup } from "@/src/components/pwa-setup";
 
 // ฟอนต์แบบเดียวกับเว็บ มก.: Roboto สำหรับตัวอังกฤษ ตัวไทยไม่มีใน Roboto จึงตกไปใช้ Prompt (ดู --font-sans ใน globals.css)
 const roboto = Roboto({ subsets: ["latin"], variable: "--font-roboto" });
@@ -21,7 +22,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${roboto.variable} ${prompt.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-gray-100">{children}</body>
+      <body className="min-h-full flex flex-col bg-gray-100">
+        <PwaSetup />
+        {children}
+      </body>
     </html>
   );
 }

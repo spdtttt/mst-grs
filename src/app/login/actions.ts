@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { signIn } from "@/src/lib/auth/sign-in";
 import { deleteSession } from "@/src/lib/auth/session";
 import { ROLE_LANDING } from "@/src/lib/domain";
@@ -13,6 +14,11 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const identifier = formData.get("identifier");
   const result = await signIn(role, identifier, formData.get("password"));
   if (!result.ok) return { error: result.message, role: String(role ?? ""), identifier: String(identifier ?? "") };
+  // บอกหน้าถัดไปว่าเพิ่ง sign in: แสดง popup ชวนเพิ่มลงหน้าจอโฮม/อนุญาตการแจ้งเตือน (NotificationPrompt อ่านแล้วลบ)
+  // ไม่ httpOnly เพราะฝั่ง client ต้องอ่าน, ไม่มีข้อมูลลับ, หมดอายุเองใน 5 นาที
+  (await cookies()).set("mst_welcome", "1", {
+    path: "/", maxAge: 300, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+  });
   redirect(ROLE_LANDING[result.role]);
 }
 

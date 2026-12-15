@@ -37,6 +37,8 @@ model Account {
   learningSubjectGroup String?       @map("learning_subject_group")
   extraRoles           ProfileRole[]
   sessions             Session[]
+  notifications        Notification[]
+  pushSubscriptions    PushSubscription[]
 
   @@map("accounts")
 }
@@ -192,4 +194,38 @@ model GradeArchive {
 
   @@index([createdAt])
   @@map("grade_archives")
+}
+
+// การแจ้งเตือนในเว็บ (กระดิ่ง) เมื่อรายการผลการเรียนเปลี่ยนสถานะ: หนึ่งแถวต่อผู้รับหนึ่งคน (src/lib/notifications.ts)
+// role: ฝั่งที่ได้รับ (student/teacher) ผู้ใช้หลาย role เห็นเฉพาะของ role ที่ login อยู่
+// ข้อความเก็บเป็นข้อความสำเร็จรูป ไม่ผูก foreign key กับ grade_records: รายการถูกลบตอนเก็บถาวรแล้วการแจ้งเตือนยังอ่านได้
+model Notification {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  role      AppRole
+  title     String
+  body      String
+  href      String // หน้าที่เปิดเมื่อกดการแจ้งเตือน (path ภายในเว็บ)
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // กระดิ่งอ่านของบัญชี+role ล่าสุดก่อน
+  @@index([accountId, role, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// เครื่องที่อนุญาต browser push: endpoint ไม่ซ้ำ (เครื่องเดียวกันมีคนอื่น login ทีหลัง = ย้ายไปเป็นของบัญชีใหม่)
+// ส่งไม่ได้เพราะผู้ใช้ยกเลิกสิทธิ์ (404/410) แล้วลบแถวทิ้ง, ออกจากระบบแล้วลบแถวของเครื่องนั้น
+model PushSubscription {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([accountId])
+  @@map("push_subscriptions")
 }
