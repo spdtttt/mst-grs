@@ -10,18 +10,19 @@ const STEPS: Status[] = ["pending", "requested", "assigned", "submitted", "teach
 const TEACHER_TODO: Status[] = ["requested", "submitted"];
 
 // แถบสีเดียว (ปริมาณ) ด้วย <progress>: ไม่ต้องใช้ inline style และโปรแกรมอ่านหน้าจออ่านค่าได้
-const bar =
+// Tile, bar, percent ใช้ร่วมกับหน้าภาพรวมของฝ่ายวัดผล (acdm/overview.tsx)
+export const bar =
   "h-2 w-full appearance-none overflow-hidden bg-line [&::-webkit-progress-bar]:bg-line " +
   "[&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand";
 
 type SubjectRow = { key: string; code: string; name: string; year: string; semester: string; total: number; todo: number; done: number };
 
 // ปัดลง: 199 จาก 200 ต้องไม่ขึ้น 100% ทั้งที่ยังเหลืองาน
-function percent(part: number, whole: number): number {
+export function percent(part: number, whole: number): number {
   return whole === 0 ? 0 : Math.floor((part / whole) * 100);
 }
 
-function Tile({ label, value, note }: { label: string; value: number | string; note?: string }): React.JSX.Element {
+export function Tile({ label, value, note }: { label: string; value: number | string; note?: string }): React.JSX.Element {
   return (
     <div className="bg-white p-5">
       <p className="text-muted text-xs">{label}</p>
