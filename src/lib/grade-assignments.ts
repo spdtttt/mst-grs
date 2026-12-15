@@ -22,8 +22,15 @@ export type UploadTicket = { key: string; url: string; type: string };
 export type NewFile = { key: string; name: string; size: number; type: string };
 
 // รายการที่ครูคนนี้มอบหมายงานได้ตอนนี้: เป็นครูผู้สอนของรายการ (teacher_ids) และสถานะยังมอบหมายได้
-export function assignableWhere(id: string, teacherId: string): Prisma.GradeRecordWhereInput {
-  return { id, teacherIds: { has: teacherId }, process: { in: ASSIGNABLE } };
+// from: สถานะตอนครูเปิดฟอร์ม (ส่งมาตอนบันทึก) ต้องยังเป็นค่านั้นอยู่ ไม่งั้นครูอีกคน/อีกแท็บทำขั้นอื่นไปแล้ว
+// (เช่น เปิดแก้ไขงานค้างไว้แล้วมีคนยืนยันรับงาน: บันทึกต้องไม่ดึงสถานะกลับ, มอบหมายพร้อมกันสองคน: คนที่สองต้องไม่ทับงานคนแรก)
+export function assignableWhere(id: string, teacherId: string, from?: Status): Prisma.GradeRecordWhereInput {
+  return { id, teacherIds: { has: teacherId }, process: from ?? { in: ASSIGNABLE } };
+}
+
+// ค่า from จาก client: ต้องเป็นสถานะที่มอบหมายได้เท่านั้น
+function checkFrom(from: unknown): Status | null {
+  return ASSIGNABLE.find((s) => s === from) ?? null;
 }
 
 // ใช้ร่วมกับปุ่มยืนยันรับงาน/ส่งผลของครู (grade-records.ts)
@@ -40,11 +47,14 @@ const NOT_ASSIGNABLE = "มอบหมายงานรายการนี�
 // ขั้นที่ 1: ตรวจไฟล์ที่ครูเลือก แล้วออกลิงก์ให้เบราว์เซอร์อัปโหลดตรงไป R2 (ไม่ผ่าน server: ไม่ติดลิมิต 4.5 MB ของ Vercel)
 // key เป็น uuid ใต้โฟลเดอร์ของรายการ: ชื่อไฟล์จริงเก็บใน DB อย่างเดียว
 // shortcut: ไฟล์ที่อัปโหลดแล้วแต่ครูไม่กดบันทึก (ปิดหน้าไปก่อน) ค้างใน bucket ถ้าเยอะค่อยตั้ง lifecycle หรืองานลบไฟล์ที่ไม่มีใน DB
-export async function prepareUploads(recordId: unknown, files: unknown): Promise<{ ok: true; tickets: UploadTicket[] } | Failure> {
+export async function prepareUploads(
+  recordId: unknown, files: unknown, expected: unknown,
+): Promise<{ ok: true; tickets: UploadTicket[] } | Failure> {
   const user = await requireTeacher();
   if ("ok" in user) return user;
   const id = checkId(recordId);
-  if (typeof id !== "string") return fail(404, NOT_ASSIGNABLE);
+  const from = checkFrom(expected);
+  if (typeof id !== "string" || !from) return fail(404, NOT_ASSIGNABLE);
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES) return fail(400, `แนบไฟล์ได้ไม่เกิน ${MAX_FILES} ไฟล์`);
 
   const checked: { size: number; type: string }[] = [];
@@ -56,7 +66,7 @@ export async function prepareUploads(recordId: unknown, files: unknown): Promise
     if (!type) return fail(400, `ไม่รับไฟล์ชนิดนี้: ${name}`);
     checked.push({ size: size as number, type });
   }
-  if ((await prisma.gradeRecord.count({ where: assignableWhere(id, user.id) })) !== 1) return fail(404, NOT_ASSIGNABLE);
+  if ((await prisma.gradeRecord.count({ where: assignableWhere(id, user.id, from) })) !== 1) return fail(409, NOT_ASSIGNABLE);
 
   const tickets = await Promise.all(
     checked.map(async ({ size, type }) => {
@@ -69,13 +79,14 @@ export async function prepareUploads(recordId: unknown, files: unknown): Promise
 
 // ขั้นที่ 2: บันทึกงาน + รายชื่อไฟล์ แล้วเปลี่ยนสถานะเป็น assigned
 // input: details, dueAt ("YYYY-MM-DDTHH:mm" เวลาไทย), keepFileIds (ไฟล์เดิมที่ยังเก็บไว้), newFiles (ที่อัปโหลดจากขั้นที่ 1)
+// from: สถานะตอนเปิดฟอร์ม (requested = มอบหมายงาน, submitted = มอบหมายงานเพิ่ม, assigned = แก้ไขงาน)
 export async function saveAssignment(recordId: unknown, input: unknown): Promise<{ ok: true } | Failure> {
   const user = await requireTeacher();
   if ("ok" in user) return user;
+  const raw = (input ?? {}) as { details?: unknown; dueAt?: unknown; keepFileIds?: unknown; newFiles?: unknown; from?: unknown };
   const id = checkId(recordId);
-  if (typeof id !== "string") return fail(404, NOT_ASSIGNABLE);
-
-  const raw = (input ?? {}) as { details?: unknown; dueAt?: unknown; keepFileIds?: unknown; newFiles?: unknown };
+  const from = checkFrom(raw.from);
+  if (typeof id !== "string" || !from) return fail(404, NOT_ASSIGNABLE);
   const details = typeof raw.details === "string" ? raw.details.trim() : "";
   if (!details) return fail(400, "กรุณากรอกรายละเอียดงาน");
   if (details.length > MAX_DETAILS) return fail(400, `รายละเอียดงานยาวได้ไม่เกิน ${MAX_DETAILS} ตัวอักษร`);
@@ -102,8 +113,8 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
     newFiles.push({ key, name: name.trim(), size: size as number, type });
   }
 
-  const record = await prisma.gradeRecord.findFirst({ where: assignableWhere(id, user.id), select: { teacherIds: true } });
-  if (!record) return fail(404, NOT_ASSIGNABLE);
+  const record = await prisma.gradeRecord.findFirst({ where: assignableWhere(id, user.id, from), select: { teacherIds: true } });
+  if (!record) return fail(409, NOT_ASSIGNABLE);
 
   // เบราว์เซอร์อัปโหลดเสร็จจริงและขนาดตรงกับที่ขอ (ลิงก์เซ็นขนาดไว้แล้ว เช็คซ้ำกันกรณีอัปโหลดไม่จบ)
   const sizes = await Promise.all(newFiles.map((f) => objectSize(f.key)));
@@ -114,20 +125,14 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   const ALREADY_ATTACHED = fail(400, "ไฟล์แนบซ้ำกับไฟล์เดิม กรุณาเลือกไฟล์ใหม่");
   // คืน key ของไฟล์ที่เอาออก (ลบจาก R2 หลัง commit) หรือ Failure; throw ใน transaction เพื่อ rollback ทุกอย่างที่ทำไปแล้ว
   const saved = await prisma.$transaction(async (tx): Promise<string[] | Failure> => {
-    // เงื่อนไขสิทธิ์และสถานะซ้ำใน where: ครูสองคนกดพร้อมกันหรือสถานะเปลี่ยนระหว่างนี้ เปลี่ยนได้ครั้งเดียว
-    // แก้ไขงาน (ยังเป็น assigned): update ที่ไม่เปลี่ยนค่าแค่ล็อกแถว assignedAt คงเวลามอบหมายครั้งแรกที่นักเรียนเห็นในขั้นตอน
-    const edited = await tx.gradeRecord.updateMany({
-      where: { ...assignableWhere(id, user.id), process: "assigned" },
-      data: { process: "assigned" },
+    // เงื่อนไขสิทธิ์และสถานะ (from) ซ้ำใน where: ครูสองคนกดพร้อมกันหรือสถานะเปลี่ยนระหว่างนี้ เปลี่ยนได้ครั้งเดียว
+    // แก้ไขงาน (from = assigned): update ที่ไม่เปลี่ยนค่าแค่ล็อกแถว assignedAt คงเวลามอบหมายครั้งแรกที่นักเรียนเห็นในขั้นตอน
+    // submittedAt ล้างทิ้ง: มอบหมายงานเพิ่มแล้วนักเรียนต้องส่งใหม่
+    const { count } = await tx.gradeRecord.updateMany({
+      where: assignableWhere(id, user.id, from),
+      data: from === "assigned" ? { process: "assigned" } : { process: "assigned", assignedAt: now, submittedAt: null },
     });
-    if (edited.count !== 1) {
-      // submittedAt ล้างทิ้ง: มอบหมายงานเพิ่มแล้วนักเรียนต้องส่งใหม่
-      const { count } = await tx.gradeRecord.updateMany({
-        where: { ...assignableWhere(id, user.id), process: { in: ["requested", "submitted"] } },
-        data: { process: "assigned", assignedAt: now, submittedAt: null },
-      });
-      if (count !== 1) return fail(409, NOT_ASSIGNABLE);
-    }
+    if (count !== 1) return fail(409, NOT_ASSIGNABLE);
     // ไฟล์เดิมอ่านหลัง updateMany (แถว grade_records ถูกล็อกแล้ว): คำขอที่ค้างมานานไม่ใช้รายการไฟล์ที่ล้าสมัย
     const existing = await tx.gradeAssignmentFile.findMany({
       where: { assignment: { gradeRecordId: id } },

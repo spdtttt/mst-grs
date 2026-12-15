@@ -6,8 +6,9 @@ import { prepareUploads, saveAssignment, type UploadTicket } from "@/src/lib/gra
 export async function prepareUploadsAction(
   recordId: unknown,
   files: unknown,
+  from: unknown,
 ): Promise<{ ok: true; tickets: UploadTicket[] } | { ok: false; message: string }> {
-  const result = await prepareUploads(recordId, files);
+  const result = await prepareUploads(recordId, files, from);
   return result.ok ? result : { ok: false, message: result.message };
 }
 

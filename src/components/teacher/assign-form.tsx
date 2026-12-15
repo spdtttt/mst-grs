@@ -30,6 +30,8 @@ export function AssignForm({
   recordId, again, edit, initial,
 }: { recordId: string; again: boolean; edit: boolean; initial: { details: string; dueAt: string; files: ExistingFile[] } }): React.JSX.Element {
   const router = useRouter();
+  // สถานะตอนเปิดฟอร์ม: server บันทึกเฉพาะเมื่อยังเป็นสถานะนี้ (ระหว่างนี้มีคนทำขั้นอื่นไปแล้ว = บันทึกไม่ได้)
+  const from = again ? "submitted" : edit ? "assigned" : "requested";
   const [details, setDetails] = useState(initial.details);
   const [dueAt, setDueAt] = useState(initial.dueAt);
   const [kept, setKept] = useState(initial.files);
@@ -61,7 +63,7 @@ export function AssignForm({
     const uploaded: { key: string; name: string; size: number }[] = [];
     for (const [i, file] of picked.entries()) {
       setProgress(`กำลังอัปโหลดไฟล์ ${i + 1}/${picked.length}...`);
-      const prep = await prepareUploadsAction(recordId, [{ name: file.name, size: file.size }]);
+      const prep = await prepareUploadsAction(recordId, [{ name: file.name, size: file.size }], from);
       if (!prep.ok) throw new Error(prep.message);
       const [t] = prep.tickets;
       const res = await fetch(t.url, { method: "PUT", body: file, headers: { "content-type": t.type } });
@@ -91,7 +93,7 @@ export function AssignForm({
     try {
       const newFiles = await upload();
       setProgress("กำลังบันทึก...");
-      const saved = await saveAssignmentAction(recordId, { details, dueAt, keepFileIds: kept.map((f) => f.id), newFiles });
+      const saved = await saveAssignmentAction(recordId, { details, dueAt, keepFileIds: kept.map((f) => f.id), newFiles, from });
       if (!saved.ok) throw new Error(saved.message);
       await Swal.fire({ icon: "success", title: edit ? "บันทึกการแก้ไขงานแล้ว" : saved.message, timer: 1500, showConfirmButton: false });
       router.push("/teacher/dashboard");
