@@ -212,8 +212,9 @@ function academicFilters(sp: Awaited<SearchParams>): Prisma.Sql[] {
   const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
   const like = likePattern(q);
   return [
-    ...(grade ? [Prisma.sql`split_part(classroom, '/', 1) = ${grade}`] : []),
-    ...(room ? [Prisma.sql`split_part(classroom, '/', 2) = ${room}`] : []),
+    // ltrim '0': ห้องในไฟล์อาจเป็น "03/2" (นำเข้าไม่ตัดเลข 0 นำหน้า) ให้ตรงกับตัวกรอง ม.3 และตัวเลขในหน้าภาพรวม
+    ...(grade ? [Prisma.sql`ltrim(split_part(classroom, '/', 1), '0') = ltrim(${grade}, '0')`] : []),
+    ...(room ? [Prisma.sql`ltrim(split_part(classroom, '/', 2), '0') = ltrim(${room}, '0')`] : []),
     ...(q
       ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
           OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
