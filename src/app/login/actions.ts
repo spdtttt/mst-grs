@@ -10,6 +10,8 @@ import { ROLE_LANDING } from "@/src/lib/domain";
 export type SignInState = { error: string | null; role?: string; identifier?: string };
 
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  // type ไม่การันตีตอนรันจริง: Server Action ใครยิงค่าอะไรมาก็ได้ ไม่ใช่ FormData แล้ว .get จะ throw
+  if (!(formData instanceof FormData)) return { error: "ข้อมูลไม่ครบ" };
   const role = formData.get("role");
   const identifier = formData.get("identifier");
   const result = await signIn(role, identifier, formData.get("password"));

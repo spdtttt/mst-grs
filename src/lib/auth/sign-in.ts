@@ -92,11 +92,7 @@ export async function signIn(role: unknown, identifier: unknown, password: unkno
 
   // บันทึกก่อนตรวจรหัสผ่านแล้วค่อยนับ: ยิงพร้อมกันหลายคำขอจะเห็นแถวของกันและกัน ไม่หลุดผ่านไปทั้งหมด
   const attempt = await prisma.loginAttempt.create({ data: { key }, select: { id: true, key: true } });
-  const [recent] = await Promise.all([
-    countRecent(),
-    prisma.loginAttempt.deleteMany({ where: { createdAt: { lt: since } } }),
-  ]);
-  if (recent > MAX_FAILED) {
+  if ((await countRecent()) > MAX_FAILED) {
     // ไม่นับครั้งที่โดนล็อก: ล็อกปลดเองหลังครั้งที่ผิดครบ 10 นาที ไม่ยืดออกไปเรื่อยๆ ถ้ากดซ้ำ
     await prisma.loginAttempt.delete({ where: { id: attempt.id } });
     return LOCKED;
@@ -106,7 +102,8 @@ export async function signIn(role: unknown, identifier: unknown, password: unkno
   if (!account || !hasRole(account, role)) return { ok: false, status: 401, message: INVALID };
 
   // เข้าได้แล้วล้างตัวนับของคู่ IP + บัญชีนี้: ต้องรู้รหัสผ่านจริงถึงมาถึงตรงนี้ได้
-  await prisma.loginAttempt.deleteMany({ where: { key: attempt.key } });
+  // ล้างแถวเก่าของทุกคนไปพร้อมกันตรงนี้ที่เดียว: ยิงรหัสผิดรัวๆ จะได้ไม่สั่งลบทั้งตารางทุกครั้ง
+  await prisma.loginAttempt.deleteMany({ where: { OR: [{ key: attempt.key }, { createdAt: { lt: since } }] } });
   await createSession(account.id, role);
   return { ok: true, role };
 }
