@@ -8,7 +8,11 @@ export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
     // pooled (Supavisor transaction mode, port 6543)
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    adapter: new PrismaPg({ 
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      connectionTimeoutMillis: 5_000,
+    }),
   });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
