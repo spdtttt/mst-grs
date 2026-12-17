@@ -70,6 +70,8 @@ async function attemptKey(role: Role, id: string): Promise<string> {
 
 export type SignInResult = { ok: true; role: Role } | { ok: false; status: 400 | 401 | 429; message: string };
 
+const LOCKED: SignInResult = { ok: false, status: 429, message: "เข้าสู่ระบบผิดหลายครั้ง กรุณาลองใหม่ในอีก 10 นาที" };
+
 // ตรวจข้อมูลเข้าสู่ระบบแล้วตั้ง cookie session: เรียกจาก Server Action ของหน้า login
 // ไม่มี endpoint JSON แยก: route ที่อ่าน request.json() รับฟอร์ม text/plain จากเว็บอื่นได้ (login CSRF) ส่วน Server Action ตรวจ Origin ให้
 // รับ unknown เพราะค่ามาจาก FormData ที่ผู้ใช้ส่งมา
@@ -81,17 +83,23 @@ export async function signIn(role: unknown, identifier: unknown, password: unkno
   if (!id || !password || id.length > 64 || password.length > 128)
     return { ok: false, status: 400, message: "ข้อมูลไม่ครบ" };
 
-  // บันทึกก่อนตรวจรหัสผ่านแล้วค่อยนับ: ยิงพร้อมกันหลายคำขอจะเห็นแถวของกันและกัน ไม่หลุดผ่านไปทั้งหมด
-  const attempt = await prisma.loginAttempt.create({ data: { key: await attemptKey(role, id) }, select: { id: true, key: true } });
+  const key = await attemptKey(role, id);
   const since = new Date(Date.now() - WINDOW_MS);
+  const countRecent = (): Promise<number> => prisma.loginAttempt.count({ where: { key, createdAt: { gte: since } } });
+
+  // โดนล็อกอยู่แล้วจบที่ 1 query ไม่เขียน DB: คนที่ยิงรัวๆ ต้องเปลือง DB น้อยที่สุด ไม่ใช่มากที่สุด
+  if ((await countRecent()) >= MAX_FAILED) return LOCKED;
+
+  // บันทึกก่อนตรวจรหัสผ่านแล้วค่อยนับ: ยิงพร้อมกันหลายคำขอจะเห็นแถวของกันและกัน ไม่หลุดผ่านไปทั้งหมด
+  const attempt = await prisma.loginAttempt.create({ data: { key }, select: { id: true, key: true } });
   const [recent] = await Promise.all([
-    prisma.loginAttempt.count({ where: { key: attempt.key, createdAt: { gte: since } } }),
+    countRecent(),
     prisma.loginAttempt.deleteMany({ where: { createdAt: { lt: since } } }),
   ]);
   if (recent > MAX_FAILED) {
     // ไม่นับครั้งที่โดนล็อก: ล็อกปลดเองหลังครั้งที่ผิดครบ 10 นาที ไม่ยืดออกไปเรื่อยๆ ถ้ากดซ้ำ
     await prisma.loginAttempt.delete({ where: { id: attempt.id } });
-    return { ok: false, status: 429, message: "เข้าสู่ระบบผิดหลายครั้ง กรุณาลองใหม่ในอีก 10 นาที" };
+    return LOCKED;
   }
 
   const account = role === "student" ? await checkStudent(id, password) : await checkPassword(role, id, password);
