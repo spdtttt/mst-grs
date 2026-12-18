@@ -44,6 +44,7 @@ npx prisma migrate status  # เช็คการเชื่อมต่อ DI
 - เมนู sidebar เพิ่มที่ `MENUS` ใน `src/components/side-nav-bar.tsx`
 - ช่วงวันที่เปิดระบบ (`/admin/setting`, `src/lib/open-period.ts`): `rolePage` ตรวจให้ทุกหน้า แต่ role อื่นที่ไม่ใช่ admin login ได้แม้ระบบปิด จึงต้องเรียก `checkSystemOpen(user.role)` ใน Server Action / Route Handler ที่แก้ผลการเรียนด้วยทุกครั้ง
 - เก็บถาวรอัตโนมัติ: Vercel Schedules `archive-completed-grades` (`vercel.json`) เรียก `src/app/api/archive-grades/route.ts` ทุกวัน 00:30 น. เวลาไทย -> `runGradeArchive` (`src/lib/grade-archive.ts`) เอาแถว `completed` ขึ้น Google Drive แล้วลบ ต้องมี env `GOOGLE_*` 4 ตัว (ตั้งด้วย `scripts/google-drive-setup.mjs`); เพิ่มคอลัมน์ใน `grade_records` แล้วต้องเพิ่มใน `buildArchiveXlsx` ด้วย
+- บันทึกการกระทำ: ฟังก์ชันที่แก้ข้อมูล (หรือเปิดดูเลขบัตร) เรียก `audit(action, targetId, detail)` จาก `src/lib/audit.ts` หลังทำสำเร็จ ลงตาราง `audit_logs` (เขียนอย่างเดียว: trigger ห้าม UPDATE/DELETE) ชื่อ action ใหม่เพิ่มใน `AuditAction` ก่อน, detail ห้ามมีเลขบัตร/รหัสผ่าน
 - `cacheComponents` เปิดอยู่: อะไรที่อ่าน cookies/database ตอนเรนเดอร์ต้องอยู่ใต้ `<Suspense>` (ดู `rolePage`, `RoleLayout`)
 - Redirect คงที่ใส่ใน `redirects()` ของ `next.config.ts` อย่าเรียก `redirect()` ใน page ที่ไม่มีเงื่อนไข: `partialPrefetching` จะ error "Could not validate `instant`"
 - สีและฟอนต์ใช้ token ใน `@theme` ของ `src/app/globals.css` (`bg-brand`, `bg-sidebar` ...) แทนค่าสีตรงๆ ฟอนต์ตั้งที่ `--font-sans` ทั้งเว็บแล้ว ไม่ต้องใส่ class ฟอนต์

@@ -215,6 +215,28 @@ model Notification {
   @@map("notifications")
 }
 
+// บันทึกการกระทำของผู้ใช้ทุก role (src/lib/audit.ts): ใครทำอะไร กับอะไร เมื่อไหร่ จาก IP ไหน เขียนอย่างเดียว ไม่แก้ไม่ลบ
+// ไม่ผูก foreign key กับ accounts และเก็บชื่อผู้ทำไว้ในแถว: ลบบัญชี (ล้างนักเรียนตอนขึ้นปีใหม่) แล้วประวัติยังอ่านได้ครบ
+// actor เป็น null = ไม่ได้ login (เช่น login ไม่สำเร็จ ลงทะเบียนครู)
+// detail ห้ามมีเลขบัตรประชาชน รหัสผ่าน หรือ hash ของมัน
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  actorRole AppRole? @map("actor_role")
+  actorName String?  @map("actor_name")
+  action    String // เช่น grade.approve, account.delete ดูรายการใน AuditAction (src/lib/audit.ts)
+  targetId  String?  @map("target_id") // id ของแถวที่ถูกกระทำ (grade_records, accounts ...)
+  detail    Json?
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  // ดูล่าสุดก่อนทั้งหมด / ของคนหนึ่ง / ประวัติของรายการหนึ่ง
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([targetId])
+  @@map("audit_logs")
+}
+
 // เครื่องที่อนุญาต browser push: endpoint ไม่ซ้ำ (เครื่องเดียวกันมีคนอื่น login ทีหลัง = ย้ายไปเป็นของบัญชีใหม่)
 // ส่งไม่ได้เพราะผู้ใช้ยกเลิกสิทธิ์ (404/410) แล้วลบแถวทิ้ง, ออกจากระบบแล้วลบแถวของเครื่องนั้น
 model PushSubscription {

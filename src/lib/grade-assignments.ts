@@ -8,6 +8,7 @@ import { MAX_FILES, MAX_FILE_SIZE, fileType } from "@/src/lib/attachments";
 import { deleteObjects, objectSize, presignUpload } from "@/src/lib/r2";
 import type { Prisma } from "@/src/generated/prisma/client";
 import { notifyStatusChange } from "@/src/lib/notifications";
+import { audit, GRADE_AUDIT_SELECT } from "@/src/lib/audit";
 
 // ครูมอบหมายงาน: requested -> assigned (งานแรก) และ submitted -> assigned ("มอบหมายงานเพิ่ม" = แก้งานเดิม ให้นักเรียนส่งใหม่)
 // assigned -> assigned ("แก้ไขงาน"): แก้งานที่มอบหมายไว้ระหว่างรอนักเรียนส่ง
@@ -117,7 +118,10 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
     newFiles.push({ key, name: name.trim(), size: size as number, type });
   }
 
-  const record = await prisma.gradeRecord.findFirst({ where: assignableWhere(id, user.id, from), select: { teacherIds: true } });
+  const record = await prisma.gradeRecord.findFirst({
+    where: assignableWhere(id, user.id, from),
+    select: { teacherIds: true, ...GRADE_AUDIT_SELECT },
+  });
   if (!record) return fail(409, NOT_ASSIGNABLE);
 
   // เบราว์เซอร์อัปโหลดเสร็จจริงและขนาดตรงกับที่ขอ (ลิงก์เซ็นขนาดไว้แล้ว เช็คซ้ำกันกรณีอัปโหลดไม่จบ)
@@ -174,5 +178,7 @@ export async function saveAssignment(recordId: unknown, input: unknown): Promise
   await deleteObjects(saved);
   // แก้ไขงาน (assigned -> assigned) ไม่มีในรายการที่แจ้งเตือน: notifyStatusChange ข้ามเอง
   notifyStatusChange(id, from, "assigned");
+  const { studentCode, subjectCode, year, semester } = record;
+  await audit("grade.assign", id, { studentCode, subjectCode, year, semester, edit: from === "assigned", files: newFiles.length, removedFiles: saved.length });
   return { ok: true };
 }

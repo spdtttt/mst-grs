@@ -2,7 +2,8 @@ import { prisma } from "@/src/lib/prisma";
 import { revokeSessions } from "@/src/lib/auth/session";
 import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
-import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { checkId, fail, isDuplicate, nullIfNotFound, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { audit } from "@/src/lib/audit";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 export type TeacherResult = { ok: true } | Failure;
@@ -57,7 +58,8 @@ export async function createTeacher(input: unknown): Promise<TeacherResult> {
   if ("ok" in teacher) return teacher;
 
   try {
-    await prisma.account.create({ data: { role: "teacher", ...teacher } });
+    const { id } = await prisma.account.create({ data: { role: "teacher", ...teacher }, select: { id: true } });
+    await audit("account.create", id, { role: "teacher", fullName: teacher.fullName });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -81,6 +83,7 @@ export async function updateTeacher(input: unknown): Promise<TeacherResult> {
     const { count } = await prisma.account.updateMany({ where: { id, role: "teacher" }, data: teacher });
     if (count !== 1) return fail(404, NOT_FOUND);
     await revokeSessions(id);
+    await audit("account.update", id, { role: "teacher", fullName: teacher.fullName });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -90,7 +93,7 @@ export async function updateTeacher(input: unknown): Promise<TeacherResult> {
 
 // ครูที่เป็นผู้ดูแลระบบด้วย (role เสริม admin): ลบหรือล้างรหัสผ่านจากหน้านี้ไม่ได้
 // กันผู้ดูแลกดลบสิทธิ์ของตัวเองหรือของผู้ดูแลอีกคนจากตารางครูโดยไม่ตั้งใจ
-const NOT_ADMIN: Prisma.AccountWhereInput = { extraRoles: { none: { role: "admin" } } };
+const NOT_ADMIN = { extraRoles: { none: { role: "admin" } } } satisfies Prisma.AccountWhereInput;
 
 // UPDATE/DELETE ไม่โดนแถวไหน: บอกให้ชัดว่าเพราะเป็นผู้ดูแลระบบ หรือเพราะไม่มีบัญชีนี้ (query เพิ่มเฉพาะตอนไม่สำเร็จ)
 async function notFoundOrAdmin(id: string): Promise<Failure> {
@@ -111,6 +114,7 @@ export async function resetTeacherPassword(id: unknown): Promise<TeacherResult> 
   });
   if (count !== 1) return notFoundOrAdmin(checked);
   await revokeSessions(checked);
+  await audit("account.reset_password", checked, { role: "teacher" });
   return { ok: true };
 }
 
@@ -124,6 +128,10 @@ export async function deleteTeacher(id: unknown): Promise<TeacherResult> {
   // รายการเหล่านั้นจะหายจากหน้าครูเงียบๆ และนำเข้าซ้ำก็ไม่ช่วย (แถวที่มีแล้วถูกข้าม) จึงห้ามลบระหว่างที่ยังมีรายการ
   const records = await prisma.gradeRecord.count({ where: { teacherIds: { has: checked } } });
   if (records > 0) return fail(409, `ครูคนนี้มีรายการผลการเรียนคงค้าง ${records} รายการ ลบบัญชีไม่ได้ (แก้ข้อมูลบัญชีแทนได้)`);
-  const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "teacher", ...NOT_ADMIN } });
-  return count === 1 ? { ok: true } : notFoundOrAdmin(checked);
+  const deleted = await prisma.account
+    .delete({ where: { id: checked, role: "teacher", ...NOT_ADMIN }, select: { fullName: true } })
+    .catch(nullIfNotFound);
+  if (!deleted) return notFoundOrAdmin(checked);
+  await audit("account.delete", checked, { role: "teacher", fullName: deleted.fullName });
+  return { ok: true };
 }

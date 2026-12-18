@@ -4,6 +4,7 @@ import { hashPassword } from "@/src/lib/crypto/password";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
 import { decryptCitizenId } from "@/src/lib/crypto/citizen-id";
+import { audit } from "@/src/lib/audit";
 
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 128;
@@ -71,6 +72,13 @@ export function isDuplicate(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
+// ใช้กับ .catch ของ delete: ไม่เจอแถว (P2025) = null, error อื่นโยนต่อ
+// ใช้ delete แทน deleteMany ตอนลบบัญชี/รายการ: ได้ชื่อของแถวที่ลบไว้บันทึกใน audit_logs (ลบแล้วหาชื่อไม่ได้อีก)
+export function nullIfNotFound(e: unknown): null {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return null;
+  throw e;
+}
+
 // สร้างบัญชีผู้บริหาร (เข้าสู่ระบบด้วย username + password) เรียกได้เฉพาะ admin
 // เรียกจาก Server Action ของหน้า admin/managers
 // รับ unknown เพราะค่ามาจากผู้ใช้โดยตรง: { name_prefix, first_name, last_name, username, password }
@@ -89,6 +97,7 @@ export async function createManager(input: unknown): Promise<CreateManagerResult
       data: { role: "manager", ...profile, password: await hashPassword(password) },
       select: { id: true, username: true, fullName: true },
     });
+    await audit("account.create", account.id, { role: "manager", fullName: account.fullName });
     return { ok: true, account };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -112,6 +121,7 @@ export async function updateManager(input: unknown): Promise<ManagerResult> {
     const { count } = await prisma.account.updateMany({ where: { id, role: "manager" }, data: profile });
     if (count !== 1) return fail(404, NOT_FOUND);
     await revokeSessions(id);
+    await audit("account.update", id, { role: "manager", fullName: profile.fullName });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -136,6 +146,7 @@ export async function setManagerPassword(input: unknown): Promise<ManagerResult>
   });
   if (count !== 1) return fail(404, NOT_FOUND);
   await revokeSessions(id);
+  await audit("account.set_password", id, { role: "manager" });
   return { ok: true };
 }
 
@@ -146,8 +157,12 @@ export async function deleteManager(id: unknown): Promise<ManagerResult> {
 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
-  const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "manager" } });
-  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  const deleted = await prisma.account
+    .delete({ where: { id: checked, role: "manager" }, select: { fullName: true } })
+    .catch(nullIfNotFound);
+  if (!deleted) return fail(404, NOT_FOUND);
+  await audit("account.delete", checked, { role: "manager", fullName: deleted.fullName });
+  return { ok: true };
 }
 
 // เลขบัตรของคนเดียว ให้ฟอร์มแก้ไขแสดงค่าเดิม: ไม่ส่งเลขบัตรของทุกคนไปกับตาราง
@@ -166,8 +181,10 @@ export async function getCitizenId(
   if (typeof checked !== "string") return checked;
   const account = await prisma.account.findFirst({
     where: { id: checked, ...scope },
-    select: { citizenIdEncrypted: true },
+    select: { citizenIdEncrypted: true, role: true, fullName: true },
   });
   if (!account) return fail(404, notFound);
+  // ดูเลขบัตรของคนอื่นเป็นข้อมูลส่วนบุคคล: บันทึกทุกครั้งที่เปิด (ไม่เก็บเลขบัตร)
+  await audit("account.view_citizen_id", checked, { role: account.role, fullName: account.fullName });
   return { ok: true, citizenId: account.citizenIdEncrypted ? decryptCitizenId(account.citizenIdEncrypted) : "" };
 }

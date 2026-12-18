@@ -2,7 +2,8 @@ import { prisma } from "@/src/lib/prisma";
 import { revokeSessions } from "@/src/lib/auth/session";
 import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
-import { checkId, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { checkId, fail, isDuplicate, nullIfNotFound, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { audit } from "@/src/lib/audit";
 import { CLEAR_STUDENTS_CONFIRM } from "@/src/lib/domain";
 
 export type StudentResult = { ok: true } | Failure;
@@ -72,7 +73,8 @@ export async function createStudent(input: unknown): Promise<StudentResult> {
   if ("ok" in student) return student;
 
   try {
-    await prisma.account.create({ data: { role: "student", ...student } });
+    const { id } = await prisma.account.create({ data: { role: "student", ...student }, select: { id: true } });
+    await audit("account.create", id, { role: "student", fullName: student.fullName, studentCode: student.studentCode });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -96,6 +98,7 @@ export async function updateStudent(input: unknown): Promise<StudentResult> {
     const { count } = await prisma.account.updateMany({ where: { id, role: "student" }, data: student });
     if (count !== 1) return fail(404, NOT_FOUND);
     await revokeSessions(id);
+    await audit("account.update", id, { role: "student", fullName: student.fullName, studentCode: student.studentCode });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -109,8 +112,12 @@ export async function deleteStudent(id: unknown): Promise<StudentResult> {
 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
-  const { count } = await prisma.account.deleteMany({ where: { id: checked, role: "student" } });
-  return count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  const deleted = await prisma.account
+    .delete({ where: { id: checked, role: "student" }, select: { fullName: true, studentCode: true } })
+    .catch(nullIfNotFound);
+  if (!deleted) return fail(404, NOT_FOUND);
+  await audit("account.delete", checked, { role: "student", ...deleted });
+  return { ok: true };
 }
 
 // ขึ้นปีการศึกษาใหม่: ลบบัญชีนักเรียนทั้งหมดแล้ว admin นำเข้าไฟล์รายชื่อใหม่ (session ของนักเรียนถูกลบตาม cascade)
@@ -121,5 +128,6 @@ export async function deleteAllStudents(confirm: unknown): Promise<{ ok: true; c
   if (confirm !== CLEAR_STUDENTS_CONFIRM) return fail(400, `กรุณาพิมพ์ "${CLEAR_STUDENTS_CONFIRM}" เพื่อยืนยัน`);
 
   const { count } = await prisma.account.deleteMany({ where: { role: "student" } });
+  await audit("account.delete_all_students", null, { count });
   return { ok: true, count };
 }

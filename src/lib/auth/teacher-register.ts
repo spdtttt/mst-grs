@@ -3,6 +3,7 @@ import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
 import { checkPassword } from "@/src/lib/accounts/managers";
+import { audit } from "@/src/lib/audit";
 
 // ข้อความเดียวทุกกรณีที่ยืนยันตัวตนไม่ผ่าน: ไม่บอกว่าเลขบัตรมีในระบบไหม หรือชื่อช่องไหนผิด
 const MISMATCH = "ข้อมูลไม่ตรงกับในระบบ กรุณาตรวจสอบอีกครั้ง";
@@ -32,7 +33,7 @@ export async function registerTeacher(input: unknown): Promise<RegisterResult> {
 
   const account = await prisma.account.findUnique({
     where: { citizenIdHash: hashCitizenId(id) },
-    select: { id: true, role: true, namePrefix: true, firstName: true, lastName: true },
+    select: { id: true, role: true, fullName: true, namePrefix: true, firstName: true, lastName: true },
   });
   // เทียบหลังล้าง "เเ" และช่องว่างซ้อนแบบเดียวกับตอนนำเข้า: ครูพิมพ์ "เเ" มาก็ยังตรง
   const matches =
@@ -49,6 +50,8 @@ export async function registerTeacher(input: unknown): Promise<RegisterResult> {
     data: { password: await hashPassword(password) },
   });
   if (count === 0) return result(409, "บัญชีนี้ลงทะเบียนแล้ว เข้าสู่ระบบด้วยรหัสผ่านที่ตั้งไว้ได้เลย");
+  // ยังไม่ได้ login แต่ยืนยันตัวด้วยเลขบัตร + ชื่อแล้ว: ผู้ทำคือครูเจ้าของบัญชี
+  await audit("auth.register_teacher", account.id, undefined, { id: account.id, role: "teacher", fullName: account.fullName });
 
   return result(200, "ลงทะเบียนสำเร็จ เข้าสู่ระบบได้เลย");
 }

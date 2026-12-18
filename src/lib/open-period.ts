@@ -1,6 +1,7 @@
 import { prisma } from "@/src/lib/prisma";
 import { fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
 import type { Role } from "@/src/lib/domain";
+import { audit } from "@/src/lib/audit";
 
 // วันที่รูป YYYY-MM-DD เทียบด้วย string ได้ตรงๆ (นับตามวันของประเทศไทย รวมวันแรกและวันสุดท้าย)
 export type OpenPeriod = { openDate: string; closeDate: string };
@@ -71,5 +72,6 @@ export async function saveOpenPeriod(input: unknown): Promise<{ ok: true } | Fai
     create: { id: 1, openDate, closeDate },
     update: { openDate, closeDate },
   });
+  await audit("setting.open_period", null, { openDate: fields.openDate as string, closeDate: fields.closeDate as string });
   return { ok: true };
 }

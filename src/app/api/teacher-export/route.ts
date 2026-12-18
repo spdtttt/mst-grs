@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/src/lib/auth/session";
 import { bangkokToday, checkSystemOpen } from "@/src/lib/open-period";
 import { prisma } from "@/src/lib/prisma";
 import { REPORT_HEADERS, buildArchiveXlsx } from "@/src/lib/grade-archive";
+import { audit } from "@/src/lib/audit";
 
 // ดาวน์โหลด .xlsx ของรายการที่แก้เสร็จแล้ว (completed) ของครูที่ login อยู่เท่านั้น: อ่านอย่างเดียว ไม่ลบรายการ
 // ลำดับแถวเดียวกับหน้า /teacher/export
@@ -15,6 +16,7 @@ export async function GET(): Promise<Response> {
     where: { teacherIds: { has: user.id }, process: "completed" },
     orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
   });
+  await audit("grade.export", null, { rows: records.length });
   const name = `ผลการเรียนที่แก้แล้ว_${bangkokToday()}.xlsx`;
   // filename* (RFC 5987) สำหรับชื่อภาษาไทย, filename สำรองสำหรับเบราว์เซอร์ที่ไม่รองรับ
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);

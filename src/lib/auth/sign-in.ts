@@ -4,6 +4,7 @@ import { createSession } from "@/src/lib/auth/session";
 import { hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { hashPassword, verifyPassword } from "@/src/lib/crypto/password";
 import { isRole, type Role } from "@/src/lib/domain";
+import { audit } from "@/src/lib/audit";
 
 // ข้อความเดียวทุกกรณีที่เข้าไม่ได้: ไม่บอกว่าบัญชีมีอยู่หรือไม่ หรือผิดที่ช่องไหน
 const INVALID = "ข้อมูลเข้าสู่ระบบไม่ถูกต้อง";
@@ -11,6 +12,7 @@ const INVALID = "ข้อมูลเข้าสู่ระบบไม่ถ
 const ACCOUNT_SELECT = {
   id: true,
   role: true,
+  fullName: true,
   citizenIdHash: true,
   password: true,
   extraRoles: { select: { role: true } },
@@ -19,6 +21,7 @@ const ACCOUNT_SELECT = {
 type LoginAccount = {
   id: string;
   role: Role;
+  fullName: string;
   citizenIdHash: string | null;
   password: string | null;
   extraRoles: { role: Role }[];
@@ -99,11 +102,16 @@ export async function signIn(role: unknown, identifier: unknown, password: unkno
   }
 
   const account = role === "student" ? await checkStudent(id, password) : await checkPassword(role, id, password);
-  if (!account || !hasRole(account, role)) return { ok: false, status: 401, message: INVALID };
+  if (!account || !hasRole(account, role)) {
+    // ไม่เก็บ identifier ที่พิมพ์: อาจเป็นเลขบัตรประชาชน (ดูจำนวนครั้งต่อบัญชีได้จาก login_attempts อยู่แล้ว)
+    await audit("auth.sign_in_failed", null, { role }, null);
+    return { ok: false, status: 401, message: INVALID };
+  }
 
   // เข้าได้แล้วล้างตัวนับของคู่ IP + บัญชีนี้: ต้องรู้รหัสผ่านจริงถึงมาถึงตรงนี้ได้
   // ล้างแถวเก่าของทุกคนไปพร้อมกันตรงนี้ที่เดียว: ยิงรหัสผิดรัวๆ จะได้ไม่สั่งลบทั้งตารางทุกครั้ง
   await prisma.loginAttempt.deleteMany({ where: { OR: [{ key: attempt.key }, { createdAt: { lt: since } }] } });
   await createSession(account.id, role);
+  await audit("auth.sign_in", account.id, { role }, { id: account.id, role, fullName: account.fullName });
   return { ok: true, role };
 }

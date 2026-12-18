@@ -2,7 +2,8 @@ import { prisma } from "@/src/lib/prisma";
 import { getCurrentUser } from "@/src/lib/auth/session";
 import { cleanThai, splitTeacherName, type RowError, type SheetRow } from "@/src/lib/accounts/parse-rows";
 import { errorResponse, readImportRows } from "@/src/lib/accounts/import";
-import { checkId, fail, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { checkId, fail, nullIfNotFound, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { audit, GRADE_AUDIT_SELECT, type AuditAction } from "@/src/lib/audit";
 import { checkSystemOpen } from "@/src/lib/open-period";
 import { deleteObjects } from "@/src/lib/r2";
 import { requireTeacher } from "@/src/lib/grade-assignments";
@@ -126,6 +127,7 @@ export async function importGradeRecords(request: Request): Promise<Response> {
 
   // skipDuplicates = ON CONFLICT DO NOTHING: แถวซ้ำในไฟล์เดียวกันก็ถูกข้ามด้วย
   const { count } = await prisma.gradeRecord.createMany({ data: records, skipDuplicates: true });
+  await audit("grade.import", null, { created: count, skipped: records.length - count });
   return Response.json({ created: count, skipped: records.length - count });
 }
 
@@ -137,9 +139,10 @@ export async function deleteGradeRecord(id: unknown): Promise<{ ok: true } | Fai
   if (typeof checked !== "string") return checked;
   // ไฟล์แนบของงานใน R2 ไม่ลบตาม cascade: เก็บ key ไว้ลบหลังลบแถวสำเร็จ
   const files = await prisma.gradeAssignmentFile.findMany({ where: { assignment: { gradeRecordId: checked } }, select: { key: true } });
-  const { count } = await prisma.gradeRecord.deleteMany({ where: { id: checked } });
-  if (count !== 1) return fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
+  const deleted = await prisma.gradeRecord.delete({ where: { id: checked }, select: GRADE_AUDIT_SELECT }).catch(nullIfNotFound);
+  if (!deleted) return fail(404, "ไม่พบรายการนี้ อาจถูกลบไปแล้ว");
   await deleteObjects(files.map((f) => f.key));
+  await audit("grade.delete", checked, deleted);
   return { ok: true };
 }
 
@@ -155,44 +158,50 @@ export async function requestGradeRecord(id: unknown): Promise<{ ok: true } | Fa
   const NOT_REQUESTABLE = "ยื่นคำร้องรายการนี้ไม่ได้ อาจยื่นไปแล้ว กรุณาโหลดหน้าใหม่";
   const checked = checkId(id);
   if (typeof checked !== "string") return fail(404, NOT_REQUESTABLE);
-  const { count } = await prisma.gradeRecord.updateMany({
+  // AndReturn: ได้ข้อมูลรายการไว้บันทึก audit โดยไม่ต้อง query เพิ่ม
+  const [row] = await prisma.gradeRecord.updateManyAndReturn({
     where: { id: checked, studentCode: user.studentCode, process: "pending" },
     data: { process: "requested", requestedAt: new Date() },
+    select: GRADE_AUDIT_SELECT,
   });
-  if (count !== 1) return fail(409, NOT_REQUESTABLE);
+  if (!row) return fail(409, NOT_REQUESTABLE);
   notifyStatusChange(checked, "pending", "requested");
+  await audit("grade.request", checked, row);
   return { ok: true };
 }
 
 // ครูทำขั้นถัดไปของรายการ: ต้องเป็นครูผู้สอนของรายการ (teacher_ids) และสถานะต้องเป็น from อยู่ตอนนี้
 // เงื่อนไขทั้งหมดอยู่ใน where ของ updateMany: กดซ้ำหรือครูสองคนกดพร้อมกัน เปลี่ยนได้ครั้งเดียว
 async function teacherStep(
-  id: unknown, from: "assigned" | "submitted" | "teacher_approved", data: Prisma.GradeRecordUpdateManyMutationInput, notAllowed: string,
+  action: AuditAction, id: unknown, from: "assigned" | "submitted" | "teacher_approved",
+  data: Prisma.GradeRecordUpdateManyMutationInput, notAllowed: string,
 ): Promise<{ ok: true } | Failure> {
   const user = await requireTeacher();
   if ("ok" in user) return user;
   const checked = checkId(id);
   if (typeof checked !== "string") return fail(404, notAllowed);
-  const { count } = await prisma.gradeRecord.updateMany({
+  const [row] = await prisma.gradeRecord.updateManyAndReturn({
     where: { id: checked, teacherIds: { has: user.id }, process: from },
     data,
+    select: { ...GRADE_AUDIT_SELECT, newGrade: true },
   });
-  if (count !== 1) return fail(409, notAllowed);
+  if (!row) return fail(409, notAllowed);
   // แจ้งเตือนเฉพาะเมื่อสถานะเปลี่ยน (แก้ผลการเรียนที่ส่งไปแล้วไม่ส่ง process มา = ไม่แจ้ง)
   if (typeof data.process === "string") notifyStatusChange(checked, from, data.process);
+  await audit(action, checked, row);
   return { ok: true };
 }
 
 // ปุ่ม "ยืนยันรับงาน": ครูได้รับงานที่นักเรียนส่งแล้ว assigned -> submitted
 export async function confirmWorkReceived(id: unknown): Promise<{ ok: true } | Failure> {
-  return teacherStep(id, "assigned", { process: "submitted", submittedAt: new Date() },
+  return teacherStep("grade.receive_work", id, "assigned", { process: "submitted", submittedAt: new Date() },
     "ยืนยันรับงานรายการนี้ไม่ได้ อาจยืนยันไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
 }
 
 // ปุ่ม "ส่งผล": บันทึกผลการเรียนใหม่ submitted -> teacher_approved (รอฝ่ายวัดผลอนุมัติ)
 export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
   if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
-  return teacherStep(id, "submitted", { process: "teacher_approved", newGrade: grade, teacherApprovedAt: new Date() },
+  return teacherStep("grade.submit", id, "submitted", { process: "teacher_approved", newGrade: grade, teacherApprovedAt: new Date() },
     "ส่งผลรายการนี้ไม่ได้ อาจส่งไปแล้วหรือสถานะเปลี่ยน กรุณาโหลดหน้าใหม่");
 }
 
@@ -201,7 +210,7 @@ export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok:
 // อนุมัติไปแล้ว (completed) แก้ไม่ได้: where ต้องเป็น teacher_approved อยู่ตอนนี้
 export async function editNewGrade(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
   if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
-  return teacherStep(id, "teacher_approved", { newGrade: grade },
+  return teacherStep("grade.edit", id, "teacher_approved", { newGrade: grade },
     "แก้ไขผลรายการนี้ไม่ได้ อาจได้รับการอนุมัติแล้ว กรุณาโหลดหน้าใหม่");
 }
 
@@ -311,11 +320,13 @@ export async function approveGradeRecord(id: unknown, grade: unknown): Promise<{
   const NOT_APPROVABLE = "อนุมัติรายการนี้ไม่ได้ อาจอนุมัติไปแล้ว หรือคุณครูแก้ไขผลการเรียน กรุณาตรวจผลอีกครั้ง";
   const checked = checkId(id);
   if (typeof checked !== "string" || typeof grade !== "string") return fail(404, NOT_APPROVABLE);
-  const { count } = await prisma.gradeRecord.updateMany({
+  const [row] = await prisma.gradeRecord.updateManyAndReturn({
     where: { id: checked, process: "teacher_approved", newGrade: grade },
     data: { process: "completed", completedAt: new Date() },
+    select: { ...GRADE_AUDIT_SELECT, newGrade: true },
   });
-  if (count !== 1) return fail(409, NOT_APPROVABLE);
+  if (!row) return fail(409, NOT_APPROVABLE);
   notifyStatusChange(checked, "teacher_approved", "completed");
+  await audit("grade.approve", checked, row);
   return { ok: true };
 }

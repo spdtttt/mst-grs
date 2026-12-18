@@ -10,6 +10,7 @@ import {
   type SheetRow,
 } from "@/src/lib/accounts/parse-rows";
 import { Prisma } from "@/src/generated/prisma/client";
+import { audit } from "@/src/lib/audit";
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
@@ -162,5 +163,6 @@ export async function importAccounts(request: Request, role: ImportRole): Promis
     throw e;
   }
 
+  await audit("account.import", null, { role, created: creates.length, overwritten: updates.length });
   return Response.json({ created: creates.length, overwritten: updates.length });
 }

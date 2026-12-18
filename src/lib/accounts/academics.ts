@@ -3,7 +3,8 @@ import { revokeSessions } from "@/src/lib/auth/session";
 import { hashPassword } from "@/src/lib/crypto/password";
 import { encryptCitizenId, hashCitizenId, normalizeCitizenId } from "@/src/lib/crypto/citizen-id";
 import { cleanThai } from "@/src/lib/accounts/parse-rows";
-import { checkId, checkPassword, fail, isDuplicate, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { checkId, checkPassword, fail, isDuplicate, nullIfNotFound, requireAdmin, type Failure } from "@/src/lib/accounts/managers";
+import { audit } from "@/src/lib/audit";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 // ฝ่ายวัดผลมี 2 แบบ:
@@ -64,7 +65,9 @@ export async function addAcademicTeacher(teacherId: unknown): Promise<AcademicRe
     INSERT INTO "profile_roles" ("profile_id", "role")
     SELECT "id", 'academic'::"app_role" FROM "accounts" WHERE "id" = ${id}::uuid AND "role" = 'teacher'
     ON CONFLICT DO NOTHING`;
-  return inserted === 1 ? { ok: true } : fail(409, "ไม่พบครูคนนี้ หรือเป็นฝ่ายวัดผลอยู่แล้ว");
+  if (inserted !== 1) return fail(409, "ไม่พบครูคนนี้ หรือเป็นฝ่ายวัดผลอยู่แล้ว");
+  await audit("account.add_academic", id);
+  return { ok: true };
 }
 
 // เพิ่มคนใหม่ที่ไม่ใช่ครู: { citizen_id, name_prefix, first_name, last_name, password }
@@ -79,7 +82,11 @@ export async function createAcademic(input: unknown): Promise<AcademicResult> {
   if (typeof password !== "string") return password;
 
   try {
-    await prisma.account.create({ data: { role: "academic", ...profile, password: await hashPassword(password) } });
+    const { id } = await prisma.account.create({
+      data: { role: "academic", ...profile, password: await hashPassword(password) },
+      select: { id: true },
+    });
+    await audit("account.create", id, { role: "academic", fullName: profile.fullName });
     return { ok: true };
   } catch (e) {
     if (isDuplicate(e)) return fail(409, DUPLICATE);
@@ -113,6 +120,7 @@ export async function updateAcademic(input: unknown): Promise<AcademicResult> {
           });
     if (count === 1) {
       await revokeSessions(id);
+      await audit("account.update", id, { role: "academic", fullName: profile.fullName, passwordChanged: newPassword !== null });
       return { ok: true };
     }
     return newPassword === null ? fail(404, NOT_FOUND) : fail(400, "ครูที่เป็นฝ่ายวัดผลเปลี่ยนรหัสผ่านที่นี่ไม่ได้");
@@ -131,11 +139,18 @@ export async function removeAcademic(id: unknown): Promise<AcademicResult> {
 
   const checked = checkId(id);
   if (typeof checked !== "string") return checked;
-  const extra = await prisma.profileRole.deleteMany({ where: { profileId: checked, role: "academic" } });
-  if (extra.count === 1) {
+  const extra = await prisma.profileRole
+    .delete({ where: { profileId_role: { profileId: checked, role: "academic" } }, select: { account: { select: { fullName: true } } } })
+    .catch(nullIfNotFound);
+  if (extra) {
     await revokeSessions(checked);
+    await audit("account.remove_academic", checked, { fullName: extra.account.fullName });
     return { ok: true };
   }
-  const account = await prisma.account.deleteMany({ where: { id: checked, role: "academic", extraRoles: { none: {} } } });
-  return account.count === 1 ? { ok: true } : fail(404, NOT_FOUND);
+  const account = await prisma.account
+    .delete({ where: { id: checked, role: "academic", extraRoles: { none: {} } }, select: { fullName: true } })
+    .catch(nullIfNotFound);
+  if (!account) return fail(404, NOT_FOUND);
+  await audit("account.delete", checked, { role: "academic", fullName: account.fullName });
+  return { ok: true };
 }
