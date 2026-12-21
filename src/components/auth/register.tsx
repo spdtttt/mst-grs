@@ -296,6 +296,19 @@ export const Register = () => {
               >
                 {pending ? "กำลังสร้างบัญชี..." : "สร้างบัญชี"}
               </button>
+
+              {/* PDPA ม.23: ต้องแจ้งก่อนหรือขณะเก็บข้อมูล เปิดแท็บใหม่: ข้อมูลที่กรอกค้างไว้ไม่หาย */}
+              <p className="text-center text-sm text-gray-500">
+                ระบบใช้ข้อมูลส่วนบุคคลของคุณตาม{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  prefetch={false}
+                  className="inline-block font-medium text-brand underline hover:text-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  นโยบายความเป็นส่วนตัว
+                </Link>
+              </p>
             </form>
           </div>
         </div>
