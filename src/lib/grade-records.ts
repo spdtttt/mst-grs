@@ -11,6 +11,7 @@ import { notifyStatusChange } from "@/src/lib/notifications";
 import { NEW_GRADES, type Status } from "@/src/lib/domain";
 import { Prisma } from "@/src/generated/prisma/client";
 import { likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
+import { compareForApproval } from "@/src/lib/record-order";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
 export const GRADE_HEADERS = [
@@ -206,7 +207,7 @@ export async function submitNewGrade(id: unknown, grade: unknown): Promise<{ ok:
 }
 
 // ปุ่ม "แก้ไขผล": ครูเปลี่ยนผลการเรียนใหม่ได้ระหว่างรอฝ่ายวัดผล (teacher_approved) สถานะไม่เปลี่ยน
-// ไม่แตะ teacherApprovedAt: หน้ารออนุมัติเรียงตามเวลาส่งผลครั้งแรก แก้ผลแล้วไม่ต้องไปต่อท้ายคิว
+// ไม่แตะ teacherApprovedAt: เก็บเวลาที่ส่งผลครั้งแรกไว้ (แสดงเป็น "ส่งผลเมื่อ" ในหน้ารออนุมัติ)
 // อนุมัติไปแล้ว (completed) แก้ไม่ได้: where ต้องเป็น teacher_approved อยู่ตอนนี้
 export async function editNewGrade(id: unknown, grade: unknown): Promise<{ ok: true } | Failure> {
   if (typeof grade !== "string" || !NEW_GRADES.includes(grade)) return fail(400, "กรุณาเลือกผลการเรียนใหม่");
@@ -296,15 +297,15 @@ const WAITING_SELECT = {
 
 // หน้ารายการรออนุมัติของฝ่ายวัดผล: รายการที่ครูส่งผลแล้ว (teacher_approved) ของทุกวิชา
 // เช็ค role ซ้ำแม้หน้าอยู่ใต้ rolePage("academic"): ฟังก์ชันนี้ไม่ผูกกับหน้า (getCurrentUser cache ไว้แล้ว ไม่ query เพิ่ม)
-// รายการที่ส่งผลก่อนขึ้นก่อน: รอนานสุดควรได้อนุมัติก่อน
+// เรียงตามวิชา ห้อง เลขที่ (compareForApproval): ฝ่ายวัดผลไล่อนุมัติทีละวิชาทีละห้อง
 export async function getWaitingApprovalRecords(): Promise<Prisma.GradeRecordGetPayload<{ select: typeof WAITING_SELECT }>[]> {
   const user = await getCurrentUser();
   if (user?.role !== "academic") return [];
-  return prisma.gradeRecord.findMany({
+  const records = await prisma.gradeRecord.findMany({
     where: { process: "teacher_approved" },
     select: WAITING_SELECT,
-    orderBy: [{ teacherApprovedAt: "asc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
   });
+  return records.sort(compareForApproval);
 }
 
 // ปุ่ม "อนุมัติ" ของฝ่ายวัดผล: teacher_approved -> completed อนุมัติได้ทุกรายการ (ไม่ผูกเจ้าของ) ในช่วงเปิดระบบ

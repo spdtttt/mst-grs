@@ -26,3 +26,17 @@ export function compareForArchive(a: OrderFields, b: OrderFields): number {
     text.compare(a.subjectCode, b.subjectCode)
   );
 }
+
+// หน้ารออนุมัติของฝ่ายวัดผล: วิชา ห้อง เลขที่ เท่ากันหมดจึงให้รายการที่ส่งผลก่อนขึ้นก่อน (ไม่มีเวลา = ท้ายสุด)
+export function compareForApproval(
+  a: OrderFields & { teacherApprovedAt: Date | null },
+  b: OrderFields & { teacherApprovedAt: Date | null },
+): number {
+  const [aTime, bTime] = [a, b].map((r) => r.teacherApprovedAt?.getTime() ?? Number.MAX_SAFE_INTEGER);
+  return (
+    text.compare(a.subjectCode, b.subjectCode) ||
+    rooms.compare(a.classroom, b.classroom) ||
+    a.rollNumber - b.rollNumber ||
+    aTime - bTime
+  );
+}
