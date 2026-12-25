@@ -179,7 +179,7 @@ export default function Login({
                   MST GRS · ระบบแก้ไขผลการเรียนคงค้าง โรงเรียนเมืองสุราษฎร์ธานี
                 </h1>
                 <h2 className="text-2xl sm:text-3xl font-semibold">
-                  เลือกสถานะผู้ใช้งาน หรือ บทบาทของคุณ
+                  เลือกสถานะผู้ใช้งาน
                 </h2>
                 <p className="text-gray-400 sm:text-lg">
                   เลือกบทบาทที่ต้องการใช้งาน แล้วกดดำเนินการต่อเพื่อเข้าสู่ระบบ
@@ -287,7 +287,7 @@ export default function Login({
 
               <div className="mt-10 flex flex-1 flex-col">
                 <h1 className="text-2xl font-semibold text-gray-900">
-                  เข้าสู่ระบบในฐานะ
+                  เข้าสู่ระบบในบทบาท
                   {role === "student"
                     ? "นักเรียน"
                     : role === "teacher"
