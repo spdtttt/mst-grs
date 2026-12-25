@@ -56,14 +56,32 @@ function RecordCard(): React.JSX.Element {
   );
 }
 
-// หัวข้อรายการ (+ ช่องกรองสถานะ) แล้วตามด้วยการ์ด
-export function ListSkeleton({ rows = 3, filter = false }: { rows?: number; filter?: boolean }): React.JSX.Element {
+// แถบตัวกรองชั้น/ห้อง/ช่องค้นหา (RecordFilters)
+function FiltersBone(): React.JSX.Element {
+  return (
+    <div className="grid gap-3 px-6 pb-4 sm:grid-cols-[9rem_9rem_1fr]">
+      {[0, 1, 2].map((i) => (
+        <Bone key={i} className="h-11.5 w-full" />
+      ))}
+    </div>
+  );
+}
+
+// หัวข้อรายการ (+ ช่องกรองสถานะ) แล้วตามด้วยแถบตัวกรอง (ถ้ามี) และการ์ด
+export function ListSkeleton(
+  { rows = 3, filter = false, filters = false }: { rows?: number; filter?: boolean; filters?: boolean },
+): React.JSX.Element {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Bone className="h-6 w-64 max-w-full" />
         {filter && <Bone className="h-11.5 w-52" />}
       </div>
+      {filters && (
+        <div className="mt-4 bg-white pt-4">
+          <FiltersBone />
+        </div>
+      )}
       <ul className="mt-4 grid gap-3">
         {Array.from({ length: rows }, (_, i) => (
           <RecordCard key={i} />
@@ -157,7 +175,10 @@ export function ExportSkeleton(): React.JSX.Element {
         </div>
         <Bone className="h-9 w-full desk:w-40" />
       </div>
-      <TableSkeleton rows={4} />
+      <div className="bg-white pt-5">
+        <FiltersBone />
+        <TableSkeleton rows={4} />
+      </div>
     </div>
   );
 }

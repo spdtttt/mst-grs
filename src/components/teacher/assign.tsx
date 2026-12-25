@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { MdArrowBack } from "react-icons/md";
 import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
+import { filterQuery, type SearchParams } from "@/src/lib/paging";
 import { assignableWhere } from "@/src/lib/grade-assignments";
 import { STATUS } from "@/src/components/student/status";
 import { AssignForm } from "@/src/components/teacher/assign-form";
@@ -17,7 +18,10 @@ function bangkokLocal(d: Date): string {
 // หน้ามอบหมายงาน /teacher/assign/[id] (id ของ grade_records): อยู่ใต้ rolePage("teacher") ซึ่งรอ params ภายใต้ Suspense ให้แล้ว
 // เปิดได้เฉพาะรายการที่ครูคนนี้เป็นครูผู้สอนและสถานะ requested (มอบหมายงาน), submitted (มอบหมายงานเพิ่ม = แก้งานเดิม)
 // หรือ assigned (แก้ไขงาน ระหว่างรอนักเรียนส่ง)
-export async function Assign({ user, params }: { user: User; params: Promise<Record<string, string>> }): Promise<React.JSX.Element> {
+// query string = ตัวกรองและเลขหน้าของหน้าหลักที่กดมา: ใช้พากลับไปที่เดิม
+export async function Assign({
+  user, params, searchParams,
+}: { user: User; params: Promise<Record<string, string>>; searchParams: SearchParams }): Promise<React.JSX.Element> {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const r = await prisma.gradeRecord.findFirst({
@@ -34,10 +38,11 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
   const again = r.process === "submitted";
   const edit = r.process === "assigned";
   const s = STATUS[r.process];
+  const back = `/teacher/dashboard${filterQuery(await searchParams)}`;
 
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
-      <Link href="/teacher/dashboard" className="text-secondary hover:text-brand inline-flex items-center gap-1 text-sm">
+      <Link href={back} className="text-secondary hover:text-brand inline-flex items-center gap-1 text-sm">
         <MdArrowBack className="size-4" /> กลับหน้าหลัก
       </Link>
       <header className="mt-3">
@@ -85,6 +90,7 @@ export async function Assign({ user, params }: { user: User; params: Promise<Rec
       <section className="mt-3 bg-white p-5 sm:p-6">
         <AssignForm
           recordId={id}
+          back={back}
           again={again}
           edit={edit}
           initial={{

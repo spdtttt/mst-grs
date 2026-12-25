@@ -1,17 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import type { User } from "@/src/lib/auth/session";
 import type { Status } from "@/src/lib/domain";
-import { prisma } from "@/src/lib/prisma";
-import { param, type SearchParams } from "@/src/lib/paging";
-import { compareForTeacher } from "@/src/lib/record-order";
+import { filterQuery, type SearchParams } from "@/src/lib/paging";
+import { TEACHER_STATUS_ORDER, getTeacherOpenRecords } from "@/src/lib/grade-records";
 import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
+import { Pagination } from "@/src/components/admin/url-filters";
+import { RecordFilters } from "@/src/components/acdm/record-filters";
 import { ReceiveButton, SubmitGradeButton } from "@/src/components/teacher/record-actions";
 import { Loading, ListSkeleton } from "@/src/components/skeleton";
-
-// ลำดับที่แสดง: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
-const ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
 
 // ปุ่มของครูแต่ละสถานะ: wait = ปุ่มที่กดไม่ได้ (รอคนอื่นทำขั้นถัดไป)
 // do: assign = ลิงก์ไปหน้ามอบหมายงาน /teacher/assign/[id], receive = ยืนยันรับงาน (Swal), grade = popup ส่งผล
@@ -33,22 +30,11 @@ const ACTIONS: Partial<Record<Status, { label: string; kind: keyof typeof BUTTON
   pending: [{ label: "รอยื่นคำร้อง", kind: "wait" }],
 };
 
-// อ่าน DB ตรงๆ ได้: อยู่ใต้ rolePage("teacher") และกรองด้วย id ของบัญชีใน session เท่านั้น (ไม่รับจาก URL)
-// teacher_ids ระบุตัวครูตอนนำเข้าแล้ว: ครูชื่อ-นามสกุลซ้ำกันไม่เห็นรายการของกันและกัน
-async function RecordList({ accountId, searchParams }: { accountId: string; searchParams: SearchParams }): Promise<React.JSX.Element> {
-  const records = await prisma.gradeRecord.findMany({
-    where: { teacherIds: { has: accountId }, process: { in: ORDER } },
-    select: {
-      id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
-      rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, process: true,
-    },
-  });
-  // เรียงตาม ORDER ใน JS: enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ (ภายในสถานะเดียวกันเรียงตาม compareForTeacher)
-  records.sort((a, b) => ORDER.indexOf(a.process) - ORDER.indexOf(b.process) || compareForTeacher(a, b));
-  const todo = records.filter((r) => r.process === "requested" || r.process === "submitted").length;
-  // กรองใน JS ให้ตัวเลขบนหัวข้อยังนับจากทั้งหมด; ค่าที่ไม่รู้จักใน URL (รวม completed) = ไม่กรอง
-  const status = param(await searchParams, "status");
-  const shown = ORDER.includes(status as Status) ? records.filter((r) => r.process === status) : records;
+// query, ตัวกรอง, ลำดับ และเช็คสิทธิ์/เจ้าของอยู่ใน getTeacherOpenRecords (grade-records.ts)
+// all, todo นับจากทั้งหมดของครู ไม่ขึ้นกับตัวกรอง; total = จำนวนหลังกรอง
+async function RecordList({ searchParams }: { searchParams: SearchParams }): Promise<React.JSX.Element> {
+  const { records, all, todo, total, page, pages } = await getTeacherOpenRecords(searchParams);
+  const query = filterQuery(await searchParams);
 
   return (
     <div>
@@ -56,18 +42,21 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
         <h2 className="text-ink text-lg font-medium">
           รายการผลการเรียนคงค้าง{" "}
           <span className="text-muted text-sm">
-            ({records.length} รายการ รอดำเนินการ {todo})
+            ({all} รายการ รอดำเนินการ {todo})
           </span>
         </h2>
-        {records.length > 0 && <StatusFilter statuses={ORDER} />}
+        {all > 0 && <StatusFilter statuses={TEACHER_STATUS_ORDER} />}
       </div>
-      {shown.length === 0 ? (
-        <p className="text-muted mt-4 bg-white p-6 text-sm">
-          {records.length === 0 ? "ไม่มีรายการผลการเรียนคงค้าง" : "ไม่มีรายการในสถานะนี้"}
-        </p>
+      {all > 0 && (
+        <div className="mt-4 bg-white pt-4">
+          <RecordFilters searchLabel="ค้นหาวิชาหรือนักเรียน" />
+        </div>
+      )}
+      {records.length === 0 ? (
+        <p className="text-muted mt-4 bg-white p-6 text-sm">{all === 0 ? "ไม่มีรายการผลการเรียนคงค้าง" : "ไม่พบรายการ"}</p>
       ) : (
         <ul className="mt-4 grid gap-3">
-          {shown.map((r) => {
+          {records.map((r) => {
             const s = STATUS[r.process];
             return (
               <li key={r.id} className="grid gap-4 bg-white p-5 desk:grid-cols-[1fr_auto] desk:items-center">
@@ -110,7 +99,7 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
                     a.do === "assign" ? (
                       <Link
                         key={a.label}
-                        href={`/teacher/assign/${r.id}`}
+                        href={`/teacher/assign/${r.id}${query}`}
                         aria-label={`${a.label} ${r.subjectCode} ${r.studentName}`}
                         className={`${buttonBase} ${BUTTON[a.kind]} block text-center`}
                       >
@@ -150,19 +139,24 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
           })}
         </ul>
       )}
+      {total > 0 && (
+        <div className="mt-3 bg-white">
+          <Pagination page={page} pages={pages} total={total} unit="รายการ" />
+        </div>
+      )}
     </div>
   );
 }
 
-export function Dashboard({ user, searchParams }: { user: User; searchParams: SearchParams }): React.JSX.Element {
+export function Dashboard({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>
         <p className="text-xl text-[#4e5155] font-medium">หน้าหลัก</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<Loading><ListSkeleton filter /></Loading>}>
-          <RecordList accountId={user.id} searchParams={searchParams} />
+        <Suspense fallback={<Loading><ListSkeleton filter filters /></Loading>}>
+          <RecordList searchParams={searchParams} />
         </Suspense>
       </section>
     </main>

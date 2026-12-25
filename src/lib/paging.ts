@@ -3,10 +3,17 @@ export type SearchParams = Promise<Record<string, string | string[] | undefined>
 
 export const PAGE_SIZE = 50;
 
-// ?q=a&q=b ได้เป็น array: ใช้ค่าแรก
+// ?q=a&q=b ได้เป็น array: ใช้ค่าแรก, ตัด NUL (%00) ทิ้ง: text ของ Postgres ไม่รับ query จะ error
 export function param(sp: Awaited<SearchParams>, key: string): string {
   const v = sp[key];
-  return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+  return (Array.isArray(v) ? v[0] : v)?.replaceAll("\0", "").trim() ?? "";
+}
+
+// ตัวกรองและเลขหน้าที่ใช้อยู่ เป็น "?grade=3&page=2" (ไม่มี = ""): พกไปหน้ารายละเอียดแล้วกลับมาที่เดิม
+// เฉพาะ key ที่รู้จัก และไม่รับ URL ปลายทางจาก query (open redirect)
+export function filterQuery(sp: Awaited<SearchParams>): string {
+  const entries = ["status", "grade", "room", "q", "page"].map((key) => [key, param(sp, key)]).filter(([, value]) => value);
+  return entries.length > 0 ? `?${new URLSearchParams(entries)}` : "";
 }
 
 // เลขหน้าที่ขอ บีบให้อยู่ใน 1..จำนวนหน้า (ลบแถวสุดท้ายของหน้าสุดท้ายแล้วไม่ค้างที่หน้าว่าง)

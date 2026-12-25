@@ -11,7 +11,6 @@ import { notifyStatusChange } from "@/src/lib/notifications";
 import { NEW_GRADES, type Status } from "@/src/lib/domain";
 import { Prisma } from "@/src/generated/prisma/client";
 import { likePattern, pageOf, param, type SearchParams } from "@/src/lib/paging";
-import { compareForApproval } from "@/src/lib/record-order";
 
 // คอลัมน์ของไฟล์ผลการเรียนคงค้างจากระบบของโรงเรียน ("กลุ่มที่" มีในไฟล์แต่ไม่ได้ใช้)
 export const GRADE_HEADERS = [
@@ -219,12 +218,13 @@ export type OpenRecordRow = {
   id: string; subjectCode: string; subjectName: string; classroom: string; teachers: string[]; studentCode: string;
   studentName: string; rollNumber: number; year: string; semester: string; originalGrade: string; process: Status;
 };
-// หน้ารายการของฝ่ายวัดผล (/acdm/records, /acdm/history) แบ่งหน้าละ 20 แถว
+// หน้ารายการของฝ่ายวัดผลและของครูแบ่งหน้าละ 20 แถว
 const ACADEMIC_PAGE_SIZE = 20;
 
-// ตัวกรองชั้น/ห้อง/คำค้นของหน้ารายการฝ่ายวัดผล: ?grade=3&room=2&q=...
+// ตัวกรองชั้น/ห้อง/คำค้นของหน้ารายการ: ?grade=3&room=2&q=...
 // ค่าจาก URL ส่งเข้า SQL เป็นพารามิเตอร์เท่านั้น (Prisma.sql), ค้นชื่อครูแบบบางส่วนใน array ซึ่ง where ของ Prisma ทำไม่ได้
-function academicFilters(sp: Awaited<SearchParams>): Prisma.Sql[] {
+// searchTeachers = false (หน้าของครู): ครูพิมพ์คำที่ตรงกับชื่อตัวเองแล้วจะเจอทุกแถว
+function academicFilters(sp: Awaited<SearchParams>, searchTeachers = true): Prisma.Sql[] {
   const [grade, room, q] = [param(sp, "grade"), param(sp, "room"), param(sp, "q")];
   const like = likePattern(q);
   return [
@@ -233,7 +233,8 @@ function academicFilters(sp: Awaited<SearchParams>): Prisma.Sql[] {
     ...(room ? [Prisma.sql`ltrim(split_part(classroom, '/', 2), '0') = ltrim(${room}, '0')`] : []),
     ...(q
       ? [Prisma.sql`(subject_code ILIKE ${like} OR subject_name ILIKE ${like} OR student_code ILIKE ${like}
-          OR student_name ILIKE ${like} OR array_to_string(teachers, ' ') ILIKE ${like})`]
+          OR student_name ILIKE ${like}
+          ${searchTeachers ? Prisma.sql`OR array_to_string(teachers, ' ') ILIKE ${like}` : Prisma.empty})`]
       : []),
   ];
 }
@@ -290,22 +291,96 @@ export async function getCompletedGradeRecords(
   return { records, total, page, pages };
 }
 
-const WAITING_SELECT = {
-  id: true, subjectCode: true, subjectName: true, classroom: true, teachers: true, studentCode: true, studentName: true,
-  rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, teacherApprovedAt: true,
-} satisfies Prisma.GradeRecordSelect;
+// ตัวกรองรวมเป็นเงื่อนไขเดียว (ไม่มีตัวกรอง = ทุกแถว) ใช้ได้ทั้งใน WHERE และ count(*) FILTER
+function matching(filters: Prisma.Sql[]): Prisma.Sql {
+  return filters.length > 0 ? Prisma.join(filters, " AND ") : Prisma.sql`TRUE`;
+}
+
+// คีย์เรียงห้องแบบตัวเลข (เติม 0 ให้ตัวเลขทุกกลุ่มยาวเท่ากัน) + ICU: ได้ลำดับเดียวกับ Intl.Collator ใน record-order.ts
+// แม้ห้องรูปแบบแปลก (ไม่มี "/", เป็นตัวหนังสือ) หน้า /teacher/export จึงตรงกับไฟล์ที่ดาวน์โหลดเสมอ
+const ROOM_KEY = Prisma.sql`regexp_replace(regexp_replace(classroom, '([0-9]+)', '0000000000\\1', 'g'), '0*([0-9]{10})', '\\1', 'g') COLLATE "en-x-icu"`;
+
+export type WaitingRecordRow = Omit<OpenRecordRow, "process"> & { newGrade: string | null; teacherApprovedAt: Date | null };
 
 // หน้ารายการรออนุมัติของฝ่ายวัดผล: รายการที่ครูส่งผลแล้ว (teacher_approved) ของทุกวิชา
 // เช็ค role ซ้ำแม้หน้าอยู่ใต้ rolePage("academic"): ฟังก์ชันนี้ไม่ผูกกับหน้า (getCurrentUser cache ไว้แล้ว ไม่ query เพิ่ม)
-// เรียงตามวิชา ห้อง เลขที่ (compareForApproval): ฝ่ายวัดผลไล่อนุมัติทีละวิชาทีละห้อง
-export async function getWaitingApprovalRecords(): Promise<Prisma.GradeRecordGetPayload<{ select: typeof WAITING_SELECT }>[]> {
+// เรียงตามวิชา ห้อง เลขที่: ฝ่ายวัดผลไล่อนุมัติทีละวิชาทีละห้อง เท่ากันหมดให้รายการที่ส่งผลก่อนขึ้นก่อน
+// all = จำนวนทั้งหมด (หัวข้อหน้า), total = จำนวนหลังกรอง (แบ่งหน้า)
+export async function getWaitingApprovalRecords(
+  searchParams: SearchParams,
+): Promise<{ records: WaitingRecordRow[]; all: number; total: number; page: number; pages: number }> {
   const user = await getCurrentUser();
-  if (user?.role !== "academic") return [];
-  const records = await prisma.gradeRecord.findMany({
-    where: { process: "teacher_approved" },
-    select: WAITING_SELECT,
-  });
-  return records.sort(compareForApproval);
+  if (user?.role !== "academic") return { records: [], all: 0, total: 0, page: 1, pages: 1 };
+  const sp = await searchParams;
+  const scope = Prisma.sql`process = 'teacher_approved'`;
+  const match = matching(academicFilters(sp));
+  const [{ all, total }] = await prisma.$queryRaw<{ all: number; total: number }[]>`
+    SELECT count(*)::int AS "all", count(*) FILTER (WHERE ${match})::int AS total FROM grade_records WHERE ${scope}`;
+  const { page, pages, offset } = pageOf(sp, total, ACADEMIC_PAGE_SIZE);
+  const records = await prisma.$queryRaw<WaitingRecordRow[]>`
+    SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom, teachers,
+           student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
+           year, semester, original_grade AS "originalGrade", new_grade AS "newGrade",
+           teacher_approved_at AS "teacherApprovedAt"
+    FROM grade_records WHERE ${scope} AND ${match}
+    ORDER BY subject_code COLLATE "en-x-icu", ${ROOM_KEY}, roll_number, teacher_approved_at NULLS LAST, id
+    LIMIT ${ACADEMIC_PAGE_SIZE} OFFSET ${offset}`;
+  return { records, all, total, page, pages };
+}
+
+// ลำดับสถานะที่ครูเห็น: งานที่ครูต้องทำก่อน (requested, submitted) อยู่บน, completed ไม่แสดงเพราะไม่คงค้างแล้ว
+export const TEACHER_STATUS_ORDER: Status[] = ["requested", "submitted", "assigned", "teacher_approved", "pending"];
+
+export type TeacherRecordRow = Omit<OpenRecordRow, "teachers"> & { newGrade: string | null; completedAt: Date | null };
+type TeacherRecordPage = { records: TeacherRecordRow[]; all: number; todo: number; total: number; page: number; pages: number };
+
+const NO_TEACHER_RECORDS: TeacherRecordPage = { records: [], all: 0, todo: 0, total: 0, page: 1, pages: 1 };
+
+// แถวของครูที่ login อยู่: เจ้าของมาจาก session เท่านั้น (ไม่รับจาก URL) ต้องอยู่ใน scope ของทั้ง query นับและ query แถว
+// teacher_ids ระบุตัวครูตอนนำเข้าแล้ว: ครูชื่อ-นามสกุลซ้ำกันไม่เห็นรายการของกันและกัน
+// lead: คีย์เรียงที่มาก่อนภาคเรียน, ที่เหลือลำดับเดียวกับ compareForTeacher
+async function teacherRecords(
+  teacherId: string, sp: Awaited<SearchParams>, process: Prisma.Sql, filters: Prisma.Sql[], lead: Prisma.Sql,
+): Promise<TeacherRecordPage> {
+  const scope = Prisma.sql`teacher_ids @> ARRAY[${teacherId}]::uuid[] AND ${process}`;
+  const match = matching([...filters, ...academicFilters(sp, false)]);
+  const [{ all, todo, total }] = await prisma.$queryRaw<{ all: number; todo: number; total: number }[]>`
+    SELECT count(*)::int AS "all", count(*) FILTER (WHERE process IN ('requested', 'submitted'))::int AS todo,
+           count(*) FILTER (WHERE ${match})::int AS total
+    FROM grade_records WHERE ${scope}`;
+  const { page, pages, offset } = pageOf(sp, total, ACADEMIC_PAGE_SIZE);
+  const records = await prisma.$queryRaw<TeacherRecordRow[]>`
+    SELECT id, subject_code AS "subjectCode", subject_name AS "subjectName", classroom,
+           student_code AS "studentCode", student_name AS "studentName", roll_number AS "rollNumber",
+           year, semester, original_grade AS "originalGrade", new_grade AS "newGrade",
+           completed_at AS "completedAt", process
+    FROM grade_records WHERE ${scope} AND ${match}
+    ORDER BY ${lead} year DESC, semester DESC, subject_code COLLATE "en-x-icu", ${ROOM_KEY}, roll_number, id
+    LIMIT ${ACADEMIC_PAGE_SIZE} OFFSET ${offset}`;
+  return { records, all, todo, total, page, pages };
+}
+
+// หน้าหลักของครู: รายการที่ยังไม่ completed เรียงตามสถานะ กรองด้วย ?status= ได้
+export async function getTeacherOpenRecords(searchParams: SearchParams): Promise<TeacherRecordPage> {
+  const user = await getCurrentUser();
+  if (user?.role !== "teacher") return NO_TEACHER_RECORDS;
+  const sp = await searchParams;
+  // ค่าที่ไม่รู้จักใน URL (รวม completed) = ไม่กรอง
+  const status = param(sp, "status") as Status;
+  // enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ จึงเรียงตามตำแหน่งใน TEACHER_STATUS_ORDER
+  const order = Prisma.join(TEACHER_STATUS_ORDER.map((s) => Prisma.sql`${s}::process`));
+  return teacherRecords(
+    user.id, sp, Prisma.sql`process <> 'completed'`,
+    TEACHER_STATUS_ORDER.includes(status) ? [Prisma.sql`process = ${status}::process`] : [],
+    Prisma.sql`array_position(ARRAY[${order}], process),`,
+  );
+}
+
+// ตารางตัวอย่างของหน้าส่งออกไฟล์: เงื่อนไขและลำดับเดียวกับไฟล์ที่ดาวน์โหลด (src/app/api/teacher-export/route.ts)
+export async function getTeacherCompletedRecords(searchParams: SearchParams): Promise<TeacherRecordPage> {
+  const user = await getCurrentUser();
+  if (user?.role !== "teacher") return NO_TEACHER_RECORDS;
+  return teacherRecords(user.id, await searchParams, Prisma.sql`process = 'completed'`, [], Prisma.empty);
 }
 
 // ปุ่ม "อนุมัติ" ของฝ่ายวัดผล: teacher_approved -> completed อนุมัติได้ทุกรายการ (ไม่ผูกเจ้าของ) ในช่วงเปิดระบบ

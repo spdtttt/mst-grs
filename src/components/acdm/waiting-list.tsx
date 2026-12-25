@@ -1,21 +1,29 @@
 import { Suspense } from "react";
+import type { SearchParams } from "@/src/lib/paging";
 import { getWaitingApprovalRecords } from "@/src/lib/grade-records";
+import { Pagination } from "@/src/components/admin/url-filters";
+import { RecordFilters } from "@/src/components/acdm/record-filters";
 import { BUTTON, STATUS, buttonBase, dateTime } from "@/src/components/student/status";
 import { Loading, ListSkeleton } from "@/src/components/skeleton";
 import { ApproveButton } from "@/src/components/acdm/approve-button";
 
 // ฝ่ายวัดผลเห็นรายการที่ครูส่งผลแล้วของทุกวิชา (ไม่กรองตามเจ้าของ): query และเช็คสิทธิ์อยู่ใน grade-records.ts
-async function ApprovalList(): Promise<React.JSX.Element> {
-  const records = await getWaitingApprovalRecords();
+async function ApprovalList({ searchParams }: { searchParams: SearchParams }): Promise<React.JSX.Element> {
+  const { records, all, total, page, pages } = await getWaitingApprovalRecords(searchParams);
   const s = STATUS.teacher_approved;
 
   return (
     <div>
       <h2 className="text-ink text-lg font-medium">
-        รายการที่รออนุมัติ <span className="text-muted text-sm">({records.length} รายการ)</span>
+        รายการที่รออนุมัติ <span className="text-muted text-sm">({all} รายการ)</span>
       </h2>
+      {all > 0 && (
+        <div className="mt-4 bg-white pt-4">
+          <RecordFilters />
+        </div>
+      )}
       {records.length === 0 ? (
-        <p className="text-muted mt-4 bg-white p-6 text-sm">ไม่มีรายการที่รออนุมัติ</p>
+        <p className="text-muted mt-4 bg-white p-6 text-sm">{all === 0 ? "ไม่มีรายการที่รออนุมัติ" : "ไม่พบรายการ"}</p>
       ) : (
         <ul className="mt-4 grid gap-3">
           {records.map((r) => (
@@ -71,19 +79,24 @@ async function ApprovalList(): Promise<React.JSX.Element> {
           ))}
         </ul>
       )}
+      {total > 0 && (
+        <div className="mt-3 bg-white">
+          <Pagination page={page} pages={pages} total={total} unit="รายการ" />
+        </div>
+      )}
     </div>
   );
 }
 
-export function WaitingList(): React.JSX.Element {
+export function WaitingList({ searchParams }: { searchParams: SearchParams }): React.JSX.Element {
   return (
     <main className="w-full max-w-5xl p-6 sm:px-8 sm:py-6">
       <header>
         <p className="text-xl text-[#4e5155] font-medium">รายการรออนุมัติ</p>
       </header>
       <section className="mt-6">
-        <Suspense fallback={<Loading><ListSkeleton /></Loading>}>
-          <ApprovalList />
+        <Suspense fallback={<Loading><ListSkeleton filters /></Loading>}>
+          <ApprovalList searchParams={searchParams} />
         </Suspense>
       </section>
     </main>

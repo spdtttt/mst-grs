@@ -27,10 +27,11 @@ function errorAlert(text: string): Promise<unknown> {
 // initial: งานเดิม (มอบหมายงานเพิ่ม / แก้ไขงาน) หรือค่าว่าง (มอบหมายครั้งแรก)
 // edit: แก้งานที่มอบหมายไว้ (สถานะยังเป็น assigned) เปลี่ยนแค่ข้อความ ฟอร์มและการบันทึกเหมือนเดิม
 // initial.version: updatedAt ของงานตอนเปิดฟอร์ม ส่งกลับตอนบันทึก (แก้ไขงาน: มีคนบันทึกไปก่อน = บันทึกไม่ได้)
+// back: หน้าหลักพร้อมตัวกรองเดิม ไปหลังบันทึกหรือยกเลิก
 export function AssignForm({
-  recordId, again, edit, initial,
+  recordId, back, again, edit, initial,
 }: {
-  recordId: string; again: boolean; edit: boolean;
+  recordId: string; back: string; again: boolean; edit: boolean;
   initial: { details: string; dueAt: string; files: ExistingFile[]; version: string };
 }): React.JSX.Element {
   const router = useRouter();
@@ -100,7 +101,7 @@ export function AssignForm({
       const saved = await saveAssignmentAction(recordId, { details, dueAt, keepFileIds: kept.map((f) => f.id), newFiles, from, version: initial.version });
       if (!saved.ok) throw new Error(saved.message);
       await Swal.fire({ icon: "success", title: edit ? "บันทึกการแก้ไขงานแล้ว" : saved.message, timer: 1500, showConfirmButton: false });
-      router.push("/teacher/dashboard");
+      router.push(back);
     } catch (err) {
       await errorAlert(err instanceof Error ? err.message : "เกิดข้อผิดพลาด กรุณาลองใหม่");
     } finally {
@@ -206,7 +207,7 @@ export function AssignForm({
       </div>
 
       <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 desk:flex-row desk:justify-end">
-        <Link href="/teacher/dashboard" className={`${formAction} ${BUTTON.detail}`}>
+        <Link href={back} className={`${formAction} ${BUTTON.detail}`}>
           ยกเลิก
         </Link>
         <button type="submit" disabled={busy} aria-busy={busy} className={`${formAction} ${BUTTON.primary} disabled:cursor-not-allowed disabled:opacity-60`}>
