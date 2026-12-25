@@ -4,6 +4,7 @@ import type { User } from "@/src/lib/auth/session";
 import type { Status } from "@/src/lib/domain";
 import { prisma } from "@/src/lib/prisma";
 import { param, type SearchParams } from "@/src/lib/paging";
+import { compareForTeacher } from "@/src/lib/record-order";
 import { BUTTON, STATUS, buttonBase } from "@/src/components/student/status";
 import { StatusFilter } from "@/src/components/status-filter";
 import { ReceiveButton, SubmitGradeButton } from "@/src/components/teacher/record-actions";
@@ -41,10 +42,9 @@ async function RecordList({ accountId, searchParams }: { accountId: string; sear
       id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
       rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, process: true,
     },
-    orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
   });
-  // เรียงตาม ORDER ใน JS: enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ (sort คงลำดับเดิมภายในสถานะเดียวกัน)
-  records.sort((a, b) => ORDER.indexOf(a.process) - ORDER.indexOf(b.process));
+  // เรียงตาม ORDER ใน JS: enum ใน Postgres เรียงตามลำดับที่ประกาศ ซึ่งไม่ตรงกับที่ต้องการ (ภายในสถานะเดียวกันเรียงตาม compareForTeacher)
+  records.sort((a, b) => ORDER.indexOf(a.process) - ORDER.indexOf(b.process) || compareForTeacher(a, b));
   const todo = records.filter((r) => r.process === "requested" || r.process === "submitted").length;
   // กรองใน JS ให้ตัวเลขบนหัวข้อยังนับจากทั้งหมด; ค่าที่ไม่รู้จักใน URL (รวม completed) = ไม่กรอง
   const status = param(await searchParams, "status");

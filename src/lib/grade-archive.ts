@@ -4,6 +4,7 @@ import { GRADE_HEADERS } from "@/src/lib/grade-records";
 import { bangkokToday, getOpenPeriod } from "@/src/lib/open-period";
 import { getAccessToken, uploadXlsxToDrive } from "@/src/lib/google-drive";
 import { deleteObjects } from "@/src/lib/r2";
+import { compareForArchive } from "@/src/lib/record-order";
 import type { GradeRecord } from "@/src/generated/prisma/client";
 
 // เลขคงที่ของ advisory lock งานนี้: Schedules ส่งรอบเดียวกันซ้ำหรือรันซ้อนกันได้ ให้ทำทีละรอบ
@@ -75,8 +76,8 @@ export async function runGradeArchive(): Promise<string> {
 
         const records = await tx.gradeRecord.findMany({
           where: { process: "completed" },
-          orderBy: [{ year: "asc" }, { semester: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }, { subjectCode: "asc" }],
         });
+        records.sort(compareForArchive);
         if (records.length === 0) {
           await tx.gradeArchive.create({ data: { success: true, closeDate: closeDay, rowCount: 0 } });
           return "ไม่มีรายการที่เรียบร้อยแล้ว ไม่ได้สร้างไฟล์";

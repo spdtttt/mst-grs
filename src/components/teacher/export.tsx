@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { MdFileDownload } from "react-icons/md";
 import type { User } from "@/src/lib/auth/session";
 import { prisma } from "@/src/lib/prisma";
+import { compareForTeacher } from "@/src/lib/record-order";
 import { BUTTON, buttonBase, dateTime } from "@/src/components/student/status";
 import { Loading, ExportSkeleton } from "@/src/components/skeleton";
 
@@ -14,8 +15,8 @@ async function CompletedList({ accountId }: { accountId: string }): Promise<Reac
       id: true, subjectCode: true, subjectName: true, classroom: true, studentCode: true, studentName: true,
       rollNumber: true, year: true, semester: true, originalGrade: true, newGrade: true, completedAt: true,
     },
-    orderBy: [{ year: "desc" }, { semester: "desc" }, { subjectCode: "asc" }, { classroom: "asc" }, { rollNumber: "asc" }],
   });
+  records.sort(compareForTeacher);
 
   return (
     <div className="grid grid-cols-1 gap-4">
